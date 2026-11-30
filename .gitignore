@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+android/
+ios/

@@ -1,0 +1,2 @@
+import * as Notifications from 'expo-notifications';
+export async function scheduleDailyReminder(title:string,time:string){const current=await Notifications.getPermissionsAsync();const permission=current.granted?current:await Notifications.requestPermissionsAsync();if(!permission.granted)return false;const[hour,minute]=time.split(':').map(Number);await Notifications.scheduleNotificationAsync({content:{title:`${title} 챌린지`,body:'오늘도 나에게 맞는 선택을 기록해 보세요.'},trigger:{type:Notifications.SchedulableTriggerInputTypes.DAILY,hour,minute}});return true}

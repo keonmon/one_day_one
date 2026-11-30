@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "one day one",
+    "slug": "one-day-one",
+    "scheme": "onedayone",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true },
+    "android": { "edgeToEdgeEnabled": true },
+    "plugins": ["expo-sqlite", "expo-notifications"]
+  }
+}
