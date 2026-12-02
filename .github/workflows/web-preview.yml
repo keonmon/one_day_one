@@ -38,6 +38,7 @@ jobs:
       - name: Export Expo web app
         env:
           EXPO_BASE_URL: /one_day_one/pr-preview/pr-${{ github.event.pull_request.number }}
+          EXPO_PUBLIC_PREVIEW_ID: pr-${{ github.event.pull_request.number }}
         run: pnpm run web:export
 
       - name: Upload web build

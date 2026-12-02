@@ -34,6 +34,7 @@ jobs:
       - name: Export Expo web app
         env:
           EXPO_BASE_URL: /one_day_one
+          EXPO_PUBLIC_PREVIEW_ID: main
         run: pnpm run web:export
 
       - name: Upload web build

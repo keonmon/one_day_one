@@ -18,7 +18,7 @@ type WebStore = {
   nextReminderId: number;
 };
 
-const STORAGE_KEY = 'one-day-one.web-preview.v1';
+const STORAGE_KEY = `one-day-one.web-preview.${process.env.EXPO_PUBLIC_PREVIEW_ID || 'local'}.v1`;
 const emptyStore = (): WebStore => ({
   challenges: [],
   records: {},
