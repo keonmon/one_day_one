@@ -66,5 +66,7 @@ jobs:
         with:
           branch: gh-pages
           folder: dist
-          clean-exclude: pr-preview
+          clean-exclude: |
+            pr-preview/
+            branch-preview/
           force: false

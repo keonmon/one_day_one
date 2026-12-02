@@ -1,0 +1,79 @@
+name: Expo Web Branch Preview
+
+on:
+  push:
+    branches-ignore: [main, gh-pages]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-web-branch-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build branch preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Export Expo web app
+        env:
+          EXPO_BASE_URL: /one_day_one/branch-preview/${{ github.ref_name }}
+          EXPO_PUBLIC_PREVIEW_ID: branch-${{ github.ref_name }}
+        run: pnpm run web:export
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-web-branch-${{ github.run_id }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Publish branch preview
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download web build
+        uses: actions/download-artifact@v4
+        with:
+          name: expo-web-branch-${{ github.run_id }}
+          path: dist
+
+      - name: Deploy branch preview
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: dist
+          target-folder: branch-preview/${{ github.ref_name }}
+          clean: false
+          force: false
+
+      - name: Add preview link to run summary
+        run: |
+          echo "## Expo Web branch preview" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/branch-preview/${GITHUB_REF_NAME}/" >> "$GITHUB_STEP_SUMMARY"
