@@ -37,6 +37,9 @@ jobs:
           EXPO_PUBLIC_PREVIEW_ID: main
         run: pnpm run web:export
 
+      - name: Disable Jekyll processing for Expo assets
+        run: touch dist/.nojekyll
+
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:
