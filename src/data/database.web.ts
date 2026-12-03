@@ -1,5 +1,4 @@
 import type { Challenge, DayRecord } from '../domain/challenge';
-import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 
 export type ChallengeReminder = {
   id: number;
@@ -54,6 +53,16 @@ export async function setOnboardingComplete() {
   store().settings.onboarding_complete = 'true';
   persist();
 }
+export async function getPrimaryChallengeId() {
+  return Number(store().settings.primary_challenge) || null;
+}
+export async function setPrimaryChallengeId(id: number) {
+  store().settings.primary_challenge = String(id);
+  persist();
+}
+export async function listAllRecords(): Promise<Record<number, DayRecord[]>> {
+  return Object.fromEntries(Object.entries(store().records).map(([id, rows]) => [id, rows.map(row => ({ ...row }))]));
+}
 
 export async function listChallenges(): Promise<Challenge[]> {
   return [...store().challenges].sort((a, b) => a.id - b.id);
@@ -65,7 +74,7 @@ export async function listChallengeReminders(challengeId: number): Promise<Chall
     .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
 }
 
-export async function createChallenge(title: string, category: string, startDate: string, times: string[]) {
+export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[]) {
   const data = store();
   const normalized = title.trim();
   if (data.challenges.some(challenge => challenge.title.trim().toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
@@ -80,19 +89,20 @@ export async function createChallenge(title: string, category: string, startDate
     startDate,
     targetDays: 30,
     status: 'active',
-    reminderEnabled: times.length > 0,
-    reminderTime: times[0] || '20:00',
+    reminderEnabled: reminders.length > 0,
+    reminderTime: reminders[0]?.time ?? '20:00',
   });
-  for (const time of times) {
+  for (const { time, message } of reminders) {
     data.reminders.push({
       id: data.nextReminderId++,
       challengeId: id,
       time,
-      message: DEFAULT_REMINDER_MESSAGE,
+      message: message.trim(),
       enabled: true,
     });
   }
   persist();
+  return id;
 }
 
 export async function addChallengeReminder(challengeId: number, time: string, message: string) {
@@ -112,7 +122,14 @@ export async function updateChallengeReminder(id: number, time: string, message:
   if (!reminder) return;
   reminder.time = time;
   reminder.message = message.trim();
-  reminder.enabled = true;
+  updateChallengeReminderSummary(data, reminder.challengeId);
+  persist();
+}
+export async function setReminderEnabled(id: number, enabled: boolean) {
+  const data = store();
+  const reminder = data.reminders.find(item => item.id === id);
+  if (!reminder) return;
+  reminder.enabled = enabled;
   updateChallengeReminderSummary(data, reminder.challengeId);
   persist();
 }
@@ -199,7 +216,7 @@ function updateChallengeReminderSummary(data: WebStore, challengeId: number) {
   const challenge = data.challenges.find(item => item.id === challengeId);
   if (!challenge) return;
   const first = data.reminders
-    .filter(reminder => reminder.challengeId === challengeId)
+    .filter(reminder => reminder.challengeId === challengeId && reminder.enabled)
     .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id)[0];
   challenge.reminderEnabled = Boolean(first);
   challenge.reminderTime = first?.time || '20:00';

@@ -34,6 +34,22 @@ export async function setOnboardingComplete() {
   const db = await database();
   await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'onboarding_complete', 'true');
 }
+export async function getPrimaryChallengeId() {
+  const db = await database();
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', 'primary_challenge');
+  return row ? Number(row.value) : null;
+}
+export async function setPrimaryChallengeId(id: number) {
+  const db = await database();
+  await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'primary_challenge', String(id));
+}
+export async function listAllRecords(): Promise<Record<number, DayRecord[]>> {
+  const db = await database();
+  const rows = await db.getAllAsync<DayRecord & { challengeId: number }>('SELECT challenge_id challengeId,date,outcome FROM daily_records ORDER BY date');
+  const records: Record<number, DayRecord[]> = {};
+  for (const { challengeId, date, outcome } of rows) (records[challengeId] ??= []).push({ date, outcome });
+  return records;
+}
 export async function listChallenges(): Promise<Challenge[]> {
   const db = await database();
   const rows = await db.getAllAsync<any>('SELECT id,title,category,start_date startDate,target_days targetDays,status,reminder_enabled reminderEnabled,reminder_time reminderTime FROM challenges ORDER BY id ASC');
@@ -44,16 +60,18 @@ export async function listChallengeReminders(challengeId: number): Promise<Chall
   const rows = await db.getAllAsync<any>('SELECT id,challenge_id challengeId,time,message,enabled FROM challenge_reminders WHERE challenge_id=? ORDER BY time,id', challengeId);
   return rows.map(r => ({ ...r, enabled: Boolean(r.enabled) }));
 }
-export async function createChallenge(title: string, category: string, startDate: string, times: string[]) {
+export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[]) {
   const db = await database();
   const normalized = title.trim();
   const duplicate = await db.getFirstAsync<{ id: number }>('SELECT id FROM challenges WHERE lower(trim(title))=lower(trim(?)) LIMIT 1', normalized);
   if (duplicate) throw new Error('이미 사용 중인 챌린지 이름입니다.');
+  let id = 0;
   await db.withTransactionAsync(async () => {
-    const result = await db.runAsync('INSERT INTO challenges(title,category,start_date,reminder_enabled,reminder_time) VALUES(?,?,?,1,?)', normalized, category, startDate, times[0] || '20:00');
-    const id = Number(result.lastInsertRowId);
-    for (const time of times) await db.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,1)', id, time, DEFAULT_REMINDER_MESSAGE);
+    const result = await db.runAsync('INSERT INTO challenges(title,category,start_date,reminder_enabled,reminder_time) VALUES(?,?,?,?,?)', normalized, category, startDate, Number(reminders.length > 0), reminders[0]?.time ?? '20:00');
+    id = Number(result.lastInsertRowId);
+    for (const { time, message } of reminders) await db.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,1)', id, time, message.trim());
   });
+  return id;
 }
 export async function addChallengeReminder(challengeId: number, time: string, message: string) {
   const db = await database();
@@ -62,21 +80,27 @@ export async function addChallengeReminder(challengeId: number, time: string, me
 }
 export async function updateChallengeReminder(id: number, time: string, message: string) {
   const db = await database();
-  await db.runAsync('UPDATE challenge_reminders SET time=?,message=?,enabled=1 WHERE id=?', time, message.trim(), id);
+  await db.runAsync('UPDATE challenge_reminders SET time=?,message=? WHERE id=?', time, message.trim(), id);
   const reminder = await db.getFirstAsync<{ challengeId: number }>('SELECT challenge_id challengeId FROM challenge_reminders WHERE id=?', id);
   if (reminder) {
-    const first = await db.getFirstAsync<{ time: string }>('SELECT time FROM challenge_reminders WHERE challenge_id=? ORDER BY time,id LIMIT 1', reminder.challengeId);
-    await db.runAsync('UPDATE challenges SET reminder_enabled=1,reminder_time=? WHERE id=?', first?.time || time, reminder.challengeId);
+    await syncReminderSummary(db, reminder.challengeId);
   }
 }
 export async function deleteChallengeReminder(id: number) {
   const db = await database();
   const reminder = await db.getFirstAsync<{ challengeId: number }>('SELECT challenge_id challengeId FROM challenge_reminders WHERE id=?', id);
   await db.runAsync('DELETE FROM challenge_reminders WHERE id=?', id);
-  if (reminder) {
-    const first = await db.getFirstAsync<{ time: string }>('SELECT time FROM challenge_reminders WHERE challenge_id=? ORDER BY time,id LIMIT 1', reminder.challengeId);
-    await db.runAsync('UPDATE challenges SET reminder_enabled=?,reminder_time=? WHERE id=?', first ? 1 : 0, first?.time || '20:00', reminder.challengeId);
-  }
+  if (reminder) await syncReminderSummary(db, reminder.challengeId);
+}
+export async function setReminderEnabled(id: number, enabled: boolean) {
+  const db = await database();
+  await db.runAsync('UPDATE challenge_reminders SET enabled=? WHERE id=?', Number(enabled), id);
+  const reminder = await db.getFirstAsync<{ challengeId: number }>('SELECT challenge_id challengeId FROM challenge_reminders WHERE id=?', id);
+  if (reminder) await syncReminderSummary(db, reminder.challengeId);
+}
+async function syncReminderSummary(db: SQLite.SQLiteDatabase, challengeId: number) {
+  const first = await db.getFirstAsync<{ time: string }>('SELECT time FROM challenge_reminders WHERE challenge_id=? AND enabled=1 ORDER BY time,id LIMIT 1', challengeId);
+  await db.runAsync('UPDATE challenges SET reminder_enabled=?,reminder_time=? WHERE id=?', Number(Boolean(first)), first?.time ?? '20:00', challengeId);
 }
 export async function listRecords(id: number): Promise<DayRecord[]> {
   const db = await database();

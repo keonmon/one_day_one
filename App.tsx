@@ -1,102 +1,315 @@
-import React,{useEffect,useMemo,useState}from'react';
-import{Alert,Animated,BackHandler,Dimensions,KeyboardAvoidingView,PanResponder,Platform,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View}from'react-native';
-import type{ScrollViewInstance,StyleProp,ViewStyle}from'react-native';
-import{SafeAreaProvider,SafeAreaView}from'react-native-safe-area-context';
-import{addChallengeReminder,createChallenge,deleteChallenge,deleteChallengeReminder,getOnboardingComplete,listChallengeReminders,listChallenges,listRecords,saveRecord,seedDemoData,setOnboardingComplete,setTarget,updateChallengeReminder,type ChallengeReminder}from'./src/data/database';
-import{Challenge,DayRecord,addDays,canEditDate,challengeStats,dayState,localDateKey}from'./src/domain/challenge';
-import{cancelChallengeReminders,cancelReminderNotification,DEFAULT_REMINDER_MESSAGE,scheduleDailyReminder}from'./src/services/reminders';
-import{ONBOARDING_PAGES}from'./src/content/onboarding';
-import ReminderTimePicker from './src/components/ReminderTimePicker';
-type Tab='calendar'|'dashboard'|'create';
-type TimePickerTarget={mode:'create'|'add'|'edit';index?:number;initialTime:string};
-const light={bg:'#FAFAF8',surface:'#FFFFFF',ink:'#202124',muted:'#92949B',line:'#E8E8E4',blue:'#657DAF',blueSoft:'#E8EDF5',red:'#C98286',redSoft:'#F5E9E9',future:'#D8D9DC',tab:'#FFFFFF',progress:'#E6EAF0'};
-const dark={bg:'#202226',surface:'#292C31',ink:'#E7E8EA',muted:'#9B9EA5',line:'#393C42',blue:'#9AAED0',blueSoft:'#3A4557',red:'#D0989B',redSoft:'#49393C',future:'#565960',tab:'#292C31',progress:'#424751'};
-function AppContent(){
- const[items,setItems]=useState<Challenge[]>([]),[selected,setSelected]=useState<Challenge|null>(null),[records,setRecords]=useState<DayRecord[]>([]),[recordsById,setRecordsById]=useState<Record<number,DayRecord[]>>({}),[reminders,setReminders]=useState<ChallengeReminder[]>([]),[title,setTitle]=useState(''),[category,setCategory]=useState('나만의 챌린지'),[reminderTimes,setReminderTimes]=useState(['20:00']),[addReminderTime,setAddReminderTime]=useState(''),[addReminderMessage,setAddReminderMessage]=useState(DEFAULT_REMINDER_MESSAGE),[editingReminderId,setEditingReminderId]=useState<number|null>(null),[editingReminderTime,setEditingReminderTime]=useState(''),[editingReminderMessage,setEditingReminderMessage]=useState(''),[timePicker,setTimePicker]=useState<TimePickerTarget|null>(null),[reminderBusy,setReminderBusy]=useState(false),[loading,setLoading]=useState(true),[tab,setTab]=useState<Tab>('calendar'),[isDark,setIsDark]=useState(false),[onboardingDone,setOnboardingDone]=useState<boolean|null>(null),[onboardingPage,setOnboardingPage]=useState(0),[selectedDate,setSelectedDate]=useState<string|null>(null);
- const calendarX=React.useRef(new Animated.Value(0)).current;
- const backX=React.useRef(new Animated.Value(0)).current;
- const windowWidth=Dimensions.get('window').width;
- const pageWidth=windowWidth-36;
- const pageScrollPositions=React.useRef<Record<number,number>>({});
- const initialScrollId=React.useRef<number|null>(null);
- const initialScrollDone=React.useRef(false);
-  const calendarTransitioning=React.useRef(false);
-  const backTransitioning=React.useRef(false);
-  const reminderActionLock=React.useRef(false);
- const c=isDark?dark:light,today=localDateKey();
- const refresh=async(preferId?:number)=>{const all=await listChallenges();setItems(all);const next=(preferId&&all.find(x=>x.id===preferId))||(selected&&all.find(x=>x.id===selected.id))||all[all.length-1]||null;setSelected(next);if(next){const nextRecords=await listRecords(next.id);setRecords(nextRecords);setRecordsById(cache=>({...cache,[next.id]:nextRecords}));if(initialScrollId.current===null)initialScrollId.current=next.id}else{setRecords([])}setReminders(next?await listChallengeReminders(next.id):[]);setLoading(false)};
- useEffect(()=>{Promise.all([listChallenges(),getOnboardingComplete()]).then(async([all,done])=>{setItems(all);if(all.length){const first=all[all.length-1];initialScrollId.current=first.id;setSelected(first);const firstRecords=await listRecords(first.id);setRecords(firstRecords);setRecordsById({[first.id]:firstRecords});setReminders(await listChallengeReminders(first.id))}setOnboardingDone(done);setLoading(false)}).catch(e=>Alert.alert('저장소 오류',String(e)))},[]);
- useEffect(()=>{if(!selected||items.length<2)return;const index=items.findIndex(x=>x.id===selected.id);const neighbors=[items[(index-1+items.length)%items.length],items[(index+1)%items.length]];const missing=neighbors.filter(x=>!recordsById[x.id]);if(!missing.length)return;Promise.all(missing.map(async item=>[item.id,await listRecords(item.id)] as const)).then(entries=>setRecordsById(cache=>({...cache,...Object.fromEntries(entries)})))},[selected?.id,items]);
- useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(tab==='dashboard'||tab==='create'){setTab('calendar');backX.setValue(0);return true}return false});return()=>sub.remove()},[tab]);
- const stats=useMemo(()=>selected?challengeStats(selected,records):null,[selected,records,today]);
- const days=useMemo(()=>{const count=selected?.targetDays||30;if(!selected)return Array.from({length:count},()=> '');return Array.from({length:count},(_,i)=>addDays(selected.startDate,i))},[selected]);
- const save=async(date:string,outcome:'success'|'failure')=>{if(!selected||!canEditDate(date))return;await saveRecord(selected.id,date,outcome);const nextRecords=await listRecords(selected.id);setRecords(nextRecords);setRecordsById(cache=>({...cache,[selected.id]:nextRecords}))};
- const mark=(date:string)=>{if(!canEditDate(date))return;setSelectedDate(date)};
- const customChallengeName=()=>{let index=1;while(items.some(x=>x.title.trim()===`챌린지${index}`))index++;return`챌린지${index}`};
- const openCreate=()=>{setCategory('나만의 챌린지');setTitle(customChallengeName());setReminderTimes(['20:00']);setAddReminderTime('');setAddReminderMessage(DEFAULT_REMINDER_MESSAGE);setTab('create')};
- const create=async()=>{const cleanTitle=title.trim();if(!cleanTitle)return Alert.alert('챌린지 이름을 입력해 주세요');if(items.some(x=>x.title.trim().toLocaleLowerCase()===cleanTitle.toLocaleLowerCase()))return Alert.alert('이미 등록된 챌린지예요','다른 이름을 입력해 주세요.');if(!reminderTimes.length||reminderTimes.some(x=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(x)))return Alert.alert('알림 시간을 확인해 주세요','시간은 24시간 형식으로 입력해 주세요. 예: 20:00');if(new Set(reminderTimes).size!==reminderTimes.length)return Alert.alert('알림 시간이 중복돼요','각 알림 시간을 다르게 설정해 주세요.');try{await createChallenge(cleanTitle,category,today,reminderTimes)}catch(e){return Alert.alert('챌린지를 만들 수 없어요',e instanceof Error?e.message:'잠시 후 다시 시도해 주세요.')}const all=await listChallenges();const latest=all[all.length-1];const saved=latest?await listChallengeReminders(latest.id):[];const results=latest?await Promise.all(saved.map(r=>scheduleDailyReminder(latest.id,r.id,cleanTitle,r.time,r.message))):[];setTitle('');await refresh(latest?.id);setTab('calendar');if(results.some(ok=>!ok))Alert.alert('알림 권한을 확인해 주세요','챌린지는 생성되었어요. 기기 설정에서 알림을 허용하면 알림을 받을 수 있어요.')};
- const advance=async()=>{if(!selected)return;if(selected.targetDays<90){await setTarget(selected.id,selected.targetDays===30?60:90);await refresh()}};
- const remove=()=>{if(!selected)return;Alert.alert('챌린지를 삭제할까요?',`“${selected.title}”와 이 챌린지의 날짜별 기록 및 예약 알림이 함께 삭제됩니다.`,[{text:'취소',style:'cancel'},{text:'삭제',style:'destructive',onPress:async()=>{await cancelChallengeReminders(selected.id,selected.title);await deleteChallenge(selected.id);const all=await listChallenges();const next=all[all.length-1]||null;setItems(all);setSelected(next);setRecords(next?await listRecords(next.id):[]);setReminders(next?await listChallengeReminders(next.id):[]);setTab('calendar')}}])};
- const seed=async()=>{await seedDemoData(today);await refresh();setTab('calendar')};
- const finishOnboarding=async()=>{await setOnboardingComplete();setOnboardingDone(true)};
-  const slideToChallenge=async(next:Challenge,direction:number)=>{if(calendarTransitioning.current)return;calendarTransitioning.current=true;try{const[nextRecords,nextReminders]=await Promise.all([recordsById[next.id]?Promise.resolve(recordsById[next.id]):listRecords(next.id),listChallengeReminders(next.id)]);setRecordsById(cache=>({...cache,[next.id]:nextRecords}));await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));Animated.spring(calendarX,{toValue:-direction*pageWidth,stiffness:240,damping:28,mass:.8,useNativeDriver:true}).start(({finished})=>{if(!finished){Animated.spring(calendarX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start(()=>{calendarTransitioning.current=false});return}setSelectedDate(null);setEditingReminderId(null);setAddReminderTime('');setAddReminderMessage(DEFAULT_REMINDER_MESSAGE);setSelected(next);setRecords(nextRecords);setReminders(nextReminders);requestAnimationFrame(()=>{calendarX.setValue(0);calendarTransitioning.current=false})})}catch(error){Animated.spring(calendarX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start(()=>{calendarTransitioning.current=false});Alert.alert('챌린지를 불러오지 못했어요',error instanceof Error?error.message:'잠시 후 다시 시도해 주세요.')}};
-  const selectChallenge=async(challenge:Challenge)=>{if(calendarTransitioning.current||challenge.id===selected?.id)return;const from=items.findIndex(x=>x.id===selected?.id),to=items.findIndex(x=>x.id===challenge.id);if(from>=0&&items.length>1){if(items.length===2){slideToChallenge(challenge,to>from?1:-1);return}if(to===(from+1)%items.length){slideToChallenge(challenge,1);return}if(to===(from-1+items.length)%items.length){slideToChallenge(challenge,-1);return}}calendarTransitioning.current=true;try{const[nextRecords,nextReminders]=await Promise.all([listRecords(challenge.id),listChallengeReminders(challenge.id)]);setSelectedDate(null);setEditingReminderId(null);setAddReminderTime('');setAddReminderMessage(DEFAULT_REMINDER_MESSAGE);setSelected(challenge);setRecords(nextRecords);setRecordsById(cache=>({...cache,[challenge.id]:nextRecords}));setReminders(nextReminders);calendarX.setValue(0)}finally{calendarTransitioning.current=false}};
-  const changeChallenge=(direction:number)=>{if(calendarTransitioning.current)return;if(items.length<2||!selected){calendarTransitioning.current=true;Animated.spring(calendarX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start(()=>{calendarTransitioning.current=false});return}const index=items.findIndex(x=>x.id===selected.id);slideToChallenge(items[(index+direction+items.length)%items.length],direction)};
-  const swipe=PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>!calendarTransitioning.current&&Math.abs(g.dx)>3&&Math.abs(g.dx)>Math.abs(g.dy)*1.1,onPanResponderGrant:()=>{if(!calendarTransitioning.current)calendarX.setValue(0)},onPanResponderMove:(_,g)=>{if(!calendarTransitioning.current)calendarX.setValue(Math.max(-pageWidth*.95,Math.min(pageWidth*.95,g.dx)))},onPanResponderRelease:(_,g)=>{if(calendarTransitioning.current)return;if(g.dx<-55||g.vx<-.4)changeChallenge(1);else if(g.dx>55||g.vx>.4)changeChallenge(-1);else Animated.spring(calendarX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start()},onPanResponderTerminate:()=>{if(!calendarTransitioning.current)Animated.spring(calendarX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start()}});
-  const backToCalendar=()=>{if(backTransitioning.current)return;backTransitioning.current=true;Animated.spring(backX,{toValue:windowWidth,stiffness:240,damping:28,useNativeDriver:true}).start(({finished})=>{if(finished){setTab('calendar');backX.setValue(0)}backTransitioning.current=false})};
-  const backSwipe=PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>!backTransitioning.current&&timePicker===null&&g.x0<30&&g.dx>4&&g.dx>Math.abs(g.dy)*1.15,onPanResponderGrant:()=>{if(!backTransitioning.current)backX.setValue(0)},onPanResponderMove:(_,g)=>{if(!backTransitioning.current)backX.setValue(Math.max(0,Math.min(windowWidth,g.dx)))},onPanResponderRelease:(_,g)=>{if(backTransitioning.current)return;if(g.dx>75||g.vx>.5)backToCalendar();else Animated.spring(backX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start()},onPanResponderTerminate:()=>{if(!backTransitioning.current)Animated.spring(backX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start()}});
- const addReminder=async()=>{if(!selected||reminderActionLock.current)return;if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(addReminderTime))return Alert.alert('알림 시간을 확인해 주세요','시간을 선택해 주세요.');if(!addReminderMessage.trim())return Alert.alert('알림 문구를 입력해 주세요');if(reminders.some(r=>r.time===addReminderTime))return Alert.alert('이미 등록된 시간이에요');reminderActionLock.current=true;setReminderBusy(true);const challenge=selected;try{await addChallengeReminder(challenge.id,addReminderTime,addReminderMessage);const next=await listChallengeReminders(challenge.id);setReminders(next);setAddReminderTime('');const added=next.find(r=>r.time===addReminderTime);let permitted=false;try{permitted=added?await scheduleDailyReminder(challenge.id,added.id,challenge.title,added.time,added.message):false}catch{}if(!permitted)Alert.alert('알림 권한을 확인해 주세요','알림 내용은 저장했어요. 기기 설정에서 알림을 허용해 주세요.')}catch(error){Alert.alert('알림을 저장하지 못했어요',error instanceof Error?error.message:'잠시 후 다시 시도해 주세요.')}finally{try{setReminders(await listChallengeReminders(challenge.id))}catch{}reminderActionLock.current=false;setReminderBusy(false)}};
- const saveReminderEdit=async()=>{if(!selected||editingReminderId===null||reminderActionLock.current)return;if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(editingReminderTime))return Alert.alert('알림 시간을 확인해 주세요','시간을 선택해 주세요.');if(!editingReminderMessage.trim())return Alert.alert('알림 문구를 입력해 주세요');if(reminders.some(r=>r.id!==editingReminderId&&r.time===editingReminderTime))return Alert.alert('이미 등록된 시간이에요');reminderActionLock.current=true;setReminderBusy(true);const challenge=selected,id=editingReminderId;try{await updateChallengeReminder(id,editingReminderTime,editingReminderMessage);const next=await listChallengeReminders(challenge.id);setReminders(next);setEditingReminderId(null);let permitted=false;try{await cancelReminderNotification(id,challenge.title);const updated=next.find(r=>r.id===id);permitted=updated?await scheduleDailyReminder(challenge.id,updated.id,challenge.title,updated.time,updated.message):false}catch{}if(!permitted)Alert.alert('알림 권한을 확인해 주세요','수정한 알림 내용은 저장했어요. 기기 설정에서 알림을 허용해 주세요.')}catch(error){Alert.alert('알림을 수정하지 못했어요',error instanceof Error?error.message:'잠시 후 다시 시도해 주세요.')}finally{try{setReminders(await listChallengeReminders(challenge.id))}catch{}reminderActionLock.current=false;setReminderBusy(false)}};
- const removeReminder=async(reminder:ChallengeReminder)=>{if(reminderActionLock.current)return;reminderActionLock.current=true;setReminderBusy(true);const challenge=selected;try{await deleteChallengeReminder(reminder.id);if(challenge)setReminders(await listChallengeReminders(challenge.id));try{await cancelReminderNotification(reminder.id,challenge?.title)}catch{Alert.alert('알림이 기기에 남아 있을 수 있어요','앱 설정에서 예약 알림을 확인해 주세요.')}}catch(error){Alert.alert('알림을 삭제하지 못했어요',error instanceof Error?error.message:'잠시 후 다시 시도해 주세요.')}finally{if(challenge){try{setReminders(await listChallengeReminders(challenge.id))}catch{}}reminderActionLock.current=false;setReminderBusy(false)}};
- const openTimePicker=(mode:TimePickerTarget['mode'],current:string,index?:number)=>setTimePicker({mode,index,initialTime:current||'20:00'});
- const applyPickedTime=(value:string)=>{if(!timePicker)return;if(timePicker.mode==='create'){if(timePicker.index===undefined){if(reminderTimes.includes(value))return Alert.alert('이미 등록된 시간이에요');setReminderTimes([...reminderTimes,value])}else{if(reminderTimes.some((time,index)=>index!==timePicker.index&&time===value))return Alert.alert('이미 등록된 시간이에요');setReminderTimes(reminderTimes.map((time,index)=>index===timePicker.index?value:time))}}else if(timePicker.mode==='add')setAddReminderTime(value);else setEditingReminderTime(value);setTimePicker(null)};
- const handlePageLayout=(challenge:Challenge|null,height:number,ref:ScrollViewInstance|null)=>{if(!challenge||!ref)return;if(challenge.id===initialScrollId.current&&!initialScrollDone.current){const pageRecords=recordsById[challenge.id]||(selected?.id===challenge.id?records:[]);const progress=challengeStats(challenge,pageRecords,today).elapsed;const y=Math.max(0,48+Math.floor(Math.max(0,progress-1)/5)*56-(height-56)/2);initialScrollDone.current=true;pageScrollPositions.current[challenge.id]=y;setTimeout(()=>ref.scrollTo({y,animated:true}),100)}else{const saved=pageScrollPositions.current[challenge.id];if(saved!==undefined)setTimeout(()=>ref.scrollTo({y:saved,animated:false}),0)}};
- const selectedIndex=selected?items.findIndex(x=>x.id===selected.id):-1;
- const previousChallenge=selected&&items.length>1?items[(selectedIndex-1+items.length)%items.length]:null;
- const nextChallenge=selected&&items.length>1?items[(selectedIndex+1)%items.length]:null;
- const pageRecords=(challenge:Challenge|null)=>challenge?(challenge.id===selected?.id?records:recordsById[challenge.id]||[]):[];
- const sameNeighbor=!!previousChallenge&&previousChallenge.id===nextChallenge?.id;
-  const pageContent=(challenge:Challenge|null,key:string,active:boolean)=>challenge?<ChallengeSlide key={sameNeighbor?`challenge-${challenge.id}-${active?'current':key}`:`challenge-${challenge.id}`} challenge={challenge} records={pageRecords(challenge)} today={today} c={c} width={pageWidth} interactive={active} onDashboard={()=>{if(active)setTab('dashboard')}} onRecord={date=>{if(active)mark(date)}} onScroll={offset=>{pageScrollPositions.current[challenge.id]=offset}} onLayout={(height,ref)=>handlePageLayout(challenge,height,ref)}/>:<View key={key} style={{width:pageWidth}}/>;
- if(onboardingDone===false)return <Onboarding c={c} page={onboardingPage} setPage={setOnboardingPage} finish={finishOnboarding}/>;
- if(onboardingDone===null)return <SafeAreaView style={[s.safe,{backgroundColor:c.bg}]}/>;
- return <SafeAreaView edges={['top','left','right','bottom']} style={[s.safe,{backgroundColor:c.bg}]}><StatusBar barStyle={isDark?'light-content':'dark-content'}/><View style={[s.root,{backgroundColor:c.bg}]}>{(tab==='dashboard'||tab==='create')&&selected&&<Animated.View style={{position:'absolute',top:0,bottom:0,left:-windowWidth,width:windowWidth,transform:[{translateX:backX}]}}><View style={{flex:1,alignItems:'center'}}>{pageContent(selected,'back-preview',false)}</View></Animated.View>}<Animated.View style={{flex:1,transform:[{translateX:backX}]}} {...(tab==='calendar'?{}:backSwipe.panHandlers)}>
-   {tab==='calendar'?<View style={[s.headerArea,{backgroundColor:c.bg}]}><View style={s.headerBar}><ScrollView style={{flex:1}} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.picker}>{items.map(ch=><Pressable key={ch.id} disabled={calendarTransitioning.current} onPress={()=>selectChallenge(ch)} style={[s.pickerItem,{backgroundColor:selected?.id===ch.id?c.blueSoft:'transparent',borderColor:c.line}]}><Text numberOfLines={1} style={{color:c.ink,fontSize:12,fontWeight:selected?.id===ch.id?'700':'500'}}>{ch.title}</Text></Pressable>)}</ScrollView><Pressable accessibilityLabel={isDark?'라이트 모드':'다크 모드'} onPress={()=>setIsDark(!isDark)} style={[s.modeButton,{backgroundColor:c.surface,borderColor:c.line}]}><Text style={{color:c.ink,fontSize:14}}>{isDark?'☼':'◐'}</Text></Pressable></View></View>:<View style={[s.top,{backgroundColor:c.bg}]}>{tab==='dashboard'?<Pressable onPress={backToCalendar} style={s.back}><Text style={{color:c.ink,fontSize:24}}>‹</Text><Text style={{color:c.ink,fontSize:14,fontWeight:'600'}}>캘린더</Text></Pressable>:<Text style={[s.topTitle,{color:c.ink}]}>새 챌린지</Text>}</View>}
-   {tab==='calendar'&&<View style={s.calendarScreen} {...swipe.panHandlers}><View style={{flex:1,overflow:'hidden'}}><Animated.View style={{height:'100%',width:pageWidth*3,flexDirection:'row',transform:[{translateX:Animated.add(calendarX,-pageWidth)}]}}>{pageContent(previousChallenge,'previous',false)}{pageContent(selected,'current',true)}{pageContent(nextChallenge,'next',false)}</Animated.View></View><View style={[s.adBanner,{backgroundColor:c.surface,borderColor:c.line}]}><Text style={{color:c.muted,fontSize:10,letterSpacing:1}}>AD</Text></View><Pressable accessibilityLabel="새 챌린지" onPress={openCreate} style={[s.fab,{backgroundColor:c.blue}]}><Text style={s.fabText}>＋</Text></Pressable>{selectedDate&&<View style={s.sheetScrim}><Pressable style={StyleSheet.absoluteFill} onPress={()=>setSelectedDate(null)}/><View style={[s.recordSheet,{backgroundColor:c.surface,borderColor:c.line}]}><View style={s.sheetHandle}/><Text style={[s.sheetTitle,{color:c.ink}]}>{selectedDate===today?'오늘의 기록':selectedDate}</Text><Text style={[s.sheetDate,{color:c.muted}]}>{selected?.title}</Text><View style={s.sheetButtons}><Pressable onPress={()=>{void save(selectedDate,'success');setSelectedDate(null)}} style={[s.sheetButton,{backgroundColor:c.blue}]}><Text style={s.sheetButtonText}>✓  성공</Text></Pressable><Pressable onPress={()=>{void save(selectedDate,'failure');setSelectedDate(null)}} style={[s.sheetButton,{backgroundColor:c.redSoft}]}><Text style={[s.sheetButtonText,{color:c.red}]}>×  실패</Text></Pressable></View><Pressable onPress={()=>setSelectedDate(null)} style={s.sheetCancel}><Text style={{color:c.muted}}>닫기</Text></Pressable></View></View>}</View>}
-  {tab==='dashboard'&&<ScrollView style={{flex:1,minHeight:0}} contentContainerStyle={[s.dashboard,{flexGrow:1}]} keyboardShouldPersistTaps="handled">{selected&&stats?<><Text style={[s.dashName,{color:c.ink}]}>{selected.title}</Text><Text style={[s.dashSub,{color:c.muted}]}>{selected.targetDays}일 목표 · 시작 {selected.startDate}</Text><View style={[s.statCard,{backgroundColor:c.surface,borderColor:c.line}]}><Text style={[s.statLabel,{color:c.muted}]}>성공률</Text><Text style={[s.statBig,{color:c.ink}]}>{stats.rate}<Text style={[s.statUnit,{color:c.muted}]}>%</Text></Text><View style={[s.track,{backgroundColor:c.progress}]}><View style={[s.fill,{backgroundColor:c.blue,width:`${stats.rate}%`}]}/></View><Text style={[s.statSmall,{color:c.muted}]}>기록 기준 {stats.denominator}일 · 성공 {stats.successful}일</Text></View><View style={s.statRow}><SmallStat c={c} label="연속 성공" value={`${stats.streak}일`}/><SmallStat c={c} label="진행 일차" value={`${Math.min(stats.elapsed,selected.targetDays)}일`}/></View><View style={s.statRow}><SmallStat c={c} label="시작일" value={selected.startDate}/><SmallStat c={c} label="목표일" value={stats.goalDate}/></View><View style={[s.statCard,{backgroundColor:c.surface,borderColor:c.line,gap:10}]}><Text style={[s.statLabel,{color:c.ink,fontWeight:'700'}]}>챌린지 알림</Text>{reminders.map(r=><View key={r.id} style={[s.smallStat,{width:'100%',flex:0,backgroundColor:c.bg,borderColor:c.line}]}>{editingReminderId===r.id?<><Pressable onPress={()=>openTimePicker('edit',editingReminderTime)} style={[s.timeCard,{backgroundColor:c.bg,borderColor:c.line}]}><Text style={{fontSize:18,color:c.blue}}>◷</Text><Text style={{flex:1,fontSize:16,fontWeight:'800',color:c.ink}}>{editingReminderTime||'시간 선택'}</Text><Text style={{fontSize:12,fontWeight:'700',color:c.blue}}>시간 변경</Text></Pressable><TextInput value={editingReminderMessage} onChangeText={setEditingReminderMessage} multiline placeholder="알림 문구" placeholderTextColor={c.muted} style={[s.input,{height:74,paddingVertical:10,backgroundColor:c.surface,color:c.ink,borderColor:c.line}]}/><View style={{flexDirection:'row',gap:8}}><Pressable disabled={reminderBusy} onPress={saveReminderEdit} style={[s.advance,{flex:1,backgroundColor:c.blue}]}><Text style={{color:'#fff',fontWeight:'700'}}>저장</Text></Pressable><Pressable onPress={()=>setEditingReminderId(null)} style={[s.advance,{backgroundColor:c.surface,borderWidth:1,borderColor:c.line}]}><Text style={{color:c.muted}}>취소</Text></Pressable></View></>:<><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={[s.smallValue,{color:c.ink}]}>{r.time} · {r.enabled?'매일':'꺼짐'}</Text><View style={{flexDirection:'row',gap:12}}><Pressable disabled={reminderBusy} onPress={()=>{setEditingReminderId(r.id);setEditingReminderTime(r.time);setEditingReminderMessage(r.message)}}><Text style={{color:c.blue,fontWeight:'700'}}>수정</Text></Pressable><Pressable disabled={reminderBusy} onPress={()=>removeReminder(r)}><Text style={{color:c.red,fontWeight:'700'}}>삭제</Text></Pressable></View></View><Text style={[s.smallLabel,{color:c.muted}]}>{r.message}</Text></>}</View>)}<View style={{flexDirection:'row',gap:8}}><Pressable onPress={()=>openTimePicker('add',addReminderTime||'20:00')} style={[s.timeCard,{flex:1,backgroundColor:c.bg,borderColor:c.line}]}><Text style={{fontSize:18,color:c.blue}}>◷</Text><Text style={{flex:1,fontSize:15,fontWeight:'800',color:addReminderTime?c.ink:c.muted}}>{addReminderTime||'시간 선택'}</Text></Pressable><Pressable disabled={reminderBusy} onPress={addReminder} style={[s.advance,{backgroundColor:c.blue,paddingHorizontal:14}]}><Text style={{color:'#fff',fontWeight:'700'}}>추가</Text></Pressable></View><TextInput value={addReminderMessage} onChangeText={setAddReminderMessage} multiline placeholder="알림 문구" placeholderTextColor={c.muted} style={[s.input,{height:74,paddingVertical:10,backgroundColor:c.bg,color:c.ink,borderColor:c.line}]}/></View>{stats.elapsed>=selected.targetDays&&selected.targetDays<90&&<Pressable onPress={()=>Alert.alert('다음 단계로 도전할까요?','기록과 최초 시작일을 유지합니다.',[{text:'취소',style:'cancel'},{text:'도전',onPress:advance}])} style={[s.advance,{backgroundColor:c.blueSoft}]}><Text style={{color:c.ink,fontWeight:'600'}}>다음 단계 도전하기</Text></Pressable>}<Pressable onPress={remove} style={[s.deleteAction,{borderColor:c.line}]}><Text style={{color:c.red,fontSize:13,fontWeight:'600'}}>챌린지 삭제</Text></Pressable><Pressable onPress={seed} style={[s.seedAction,{borderColor:c.line}]}><Text style={{color:c.muted,fontSize:11}}>테스트 챌린지 데이터 추가</Text></Pressable></>:<View style={{gap:14,marginTop:30}}><Text style={{color:c.muted}}>챌린지를 시작하면 집계 결과가 표시됩니다.</Text><Pressable onPress={seed} style={[s.seedAction,{borderColor:c.line}]}><Text style={{color:c.muted,fontSize:11}}>테스트 챌린지 데이터 추가</Text></Pressable></View>}</ScrollView>}  {tab==='create'&&<KeyboardAvoidingView style={s.createWrap} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView contentContainerStyle={s.createPage}><Text style={[s.createTitle,{color:c.ink}]}>새 챌린지</Text><TextInput value={title} onChangeText={setTitle} placeholder="챌린지 이름 (필수)" placeholderTextColor={c.muted} style={[s.input,{backgroundColor:c.surface,color:c.ink,borderColor:c.line}]}/><View style={s.categories}>{[['금연','금연'],['금주','금주'],['카페인 프리','카페인 프리'],['나만의 챌린지',customChallengeName()]].map(([label,defaultTitle])=><Pressable key={label} onPress={()=>{setCategory(label);setTitle(defaultTitle)}} style={[s.category,{backgroundColor:category===label?c.blueSoft:c.surface,borderColor:c.line}]}><Text style={{color:c.ink,fontSize:12}}>{label}</Text></Pressable>)}</View><Text style={[s.formLabel,{color:c.muted}]}>매일 알림 시간</Text>{reminderTimes.map((time,index)=><View key={`reminder-${index}`} style={{flexDirection:'row',gap:9,alignItems:'center'}}><Pressable onPress={()=>openTimePicker('create',time,index)} style={[s.timeCard,{backgroundColor:c.surface,borderColor:c.line}]}><Text style={{fontSize:18,color:c.blue}}>◷</Text><Text style={{flex:1,fontSize:16,fontWeight:'800',color:c.ink}}>{time}</Text><Text style={{fontSize:12,fontWeight:'700',color:c.blue}}>시간 변경</Text></Pressable>{reminderTimes.length>1&&<Pressable onPress={()=>setReminderTimes(reminderTimes.filter((_,i)=>i!==index))} style={[s.category,{borderColor:c.line}]}><Text style={{color:c.red}}>삭제</Text></Pressable>}</View>)}<Pressable onPress={()=>openTimePicker('create','20:00')} style={[s.addTimeButton,{backgroundColor:c.blueSoft,borderColor:c.line}]}><Text style={{fontSize:16,fontWeight:'800',color:c.blue}}>＋ 알림 시간 추가</Text></Pressable><Text style={[s.formLabel,{color:c.muted}]}>알림 문구는 생성 후 대시보드에서 바꿀 수 있어요.</Text><Pressable onPress={create} style={[s.submit,{backgroundColor:c.blue}]}><Text style={{color:'#fff',fontWeight:'700'}}>시작하기</Text></Pressable><Pressable onPress={backToCalendar} style={s.cancel}><Text style={{color:c.muted}}>취소</Text></Pressable></ScrollView></KeyboardAvoidingView>}{timePicker&&<ReminderTimePicker visible={timePicker!==null} initialTime={timePicker?.initialTime||'20:00'} isDark={isDark} onConfirm={applyPickedTime} onCancel={()=>setTimePicker(null)}/>}</Animated.View></View></SafeAreaView>
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator, Animated, AppState, BackHandler, Modal, PanResponder, Platform,
+  Pressable, ScrollView, StatusBar, StyleSheet, Text, View,
+} from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  createChallenge, deleteChallenge, getOnboardingComplete, getPrimaryChallengeId, listAllRecords,
+  listChallengeReminders, listChallenges, listRecords, saveRecord, seedDemoData,
+  setOnboardingComplete, setPrimaryChallengeId, setTarget,
+} from './src/data/database';
+import { canEditDate, localDateKey, type Challenge, type DayRecord } from './src/domain/challenge';
+import { cancelChallengeReminders, scheduleDailyReminder } from './src/services/reminders';
+import { ChallengeCalendar } from './src/components/ChallengeCalendar';
+import { ChallengeDashboard, CreateChallenge, type ReminderDraft } from './src/components/ChallengeForms';
+import { Onboarding } from './src/components/Onboarding';
+import { Pager, type PagerHandle } from './src/components/Pager';
+import { Button, dark, light, Panel, styles } from './src/components/ui';
+
+type Screen = { type: 'calendar' } | { type: 'create' } | { type: 'dashboard'; id: number };
+const CALENDAR: Screen = { type: 'calendar' };
+const EMPTY_RECORDS: DayRecord[] = [];
+
+export default function App() {
+  return <SafeAreaProvider><AppContent /></SafeAreaProvider>;
 }
 
-export default function App(){
- return <SafeAreaProvider><AppContent/></SafeAreaProvider>;
+function AppContent() {
+  const [screen, setScreen] = useState<Screen>(CALENDAR);
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [items, setItems] = useState<Challenge[]>([]);
+  const [records, setRecords] = useState<Record<number, DayRecord[]>>({});
+  const [primaryId, setPrimaryId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [isDark, setIsDark] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [today, setToday] = useState(localDateKey);
+  const [notice, setNotice] = useState('');
+  const [record, setRecord] = useState<{ id: number; date: string } | null>(null);
+  const [recordBusy, setRecordBusy] = useState(false);
+  const primaryLock = useRef(false);
+  const recordLock = useRef(false);
+  const navigation = useRef(false);
+  const pager = useRef<PagerHandle>(null);
+  const translate = useRef(new Animated.Value(0)).current;
+  const c = isDark ? dark : light;
+  const dashboard = screen.type === 'dashboard' ? items.find(item => item.id === screen.id) : undefined;
+  const selectedIndex = Math.max(0, items.findIndex(item => item.id === selectedId));
+
+  const load = useCallback(async (preferred?: number) => {
+    const [challenges, allRecords, savedPrimary] = await Promise.all([
+      listChallenges(), listAllRecords(), getPrimaryChallengeId(),
+    ]);
+    const primary = challenges.find(item => item.id === savedPrimary)?.id ?? challenges[0]?.id ?? null;
+    setItems(challenges);
+    setRecords(allRecords);
+    setPrimaryId(primary);
+    setSelectedId(challenges.find(item => item.id === preferred)?.id ?? primary);
+  }, []);
+
+  const initialize = useCallback(() => {
+    setNotice('');
+    Promise.all([load(), getOnboardingComplete()])
+      .then(([, completed]) => setOnboarded(completed))
+      .catch(() => setNotice('저장된 데이터를 불러오지 못했어요.'));
+  }, [load]);
+  useEffect(initialize, [initialize]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') setToday(localDateKey());
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const returnToCalendar = useCallback(() => {
+    if (navigation.current) return;
+    navigation.current = true;
+    Animated.timing(translate, { toValue: width, duration: 150, useNativeDriver: Platform.OS !== 'web' })
+      .start(({ finished }) => {
+        navigation.current = false;
+        if (finished) setScreen(CALENDAR);
+      });
+  }, [translate, width]);
+
+  const closeGesture = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, state) =>
+      !navigation.current && state.x0 < 28 && state.dx > 10 && state.dx > Math.abs(state.dy) * 1.5,
+    onPanResponderMove: (_, state) => translate.setValue(Math.max(0, Math.min(width, state.dx))),
+    onPanResponderRelease: (_, state) => {
+      if (state.dx > width * 0.22 || state.vx > 0.55) returnToCalendar();
+      else Animated.spring(translate, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(translate, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start(),
+  });
+
+  useEffect(() => {
+    if (screen.type === 'calendar') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      returnToCalendar();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [screen.type, returnToCalendar]);
+
+  const openDashboard = useCallback((id: number) => {
+    translate.setValue(0);
+    setScreen({ type: 'dashboard', id });
+  }, [translate]);
+  const openCreate = () => {
+    translate.setValue(0);
+    setScreen({ type: 'create' });
+  };
+  const makePrimary = useCallback(async (id: number) => {
+    if (primaryLock.current) return;
+    primaryLock.current = true;
+    try {
+      await setPrimaryChallengeId(id);
+      setPrimaryId(id);
+    } catch { setNotice('대표 챌린지를 저장하지 못했어요.'); }
+    finally { primaryLock.current = false; }
+  }, []);
+  const openRecord = useCallback((id: number, date: string) => {
+    if (canEditDate(date)) setRecord({ id, date });
+  }, []);
+
+  async function storeRecord(outcome: DayRecord['outcome']) {
+    if (!record || recordLock.current || !canEditDate(record.date)) return;
+    recordLock.current = true;
+    setRecordBusy(true);
+    try {
+      await saveRecord(record.id, record.date, outcome);
+      const updated = await listRecords(record.id);
+      setRecords(data => ({ ...data, [record.id]: updated }));
+      setRecord(null);
+    } catch {
+      setRecord(null);
+      setNotice('기록을 저장하지 못했어요.');
+    } finally { recordLock.current = false; setRecordBusy(false); }
+  }
+
+  async function create(title: string, category: string, drafts: ReminderDraft[]) {
+    if (items.some(item => item.title.trim().toLowerCase() === title.toLowerCase())) {
+      throw new Error('이미 사용 중인 챌린지 이름이에요.');
+    }
+    const id = await createChallenge(title, category, localDateKey(), drafts);
+    await load(id);
+    setScreen(CALENDAR);
+    if (Platform.OS === 'web' || drafts.length === 0) return;
+    try {
+      const reminders = await listChallengeReminders(id);
+      for (const reminder of reminders) {
+        if (!await scheduleDailyReminder(id, reminder.id, title, reminder.time, reminder.message)) {
+          setNotice('챌린지는 저장됐어요. 알림을 받으려면 기기에서 알림을 허용해 주세요.');
+          break;
+        }
+      }
+    } catch { setNotice('챌린지는 저장됐지만 기기 알림을 예약하지 못했어요.'); }
+  }
+  async function remove(challenge: Challenge) {
+    await cancelChallengeReminders(challenge.id, challenge.title);
+    await deleteChallenge(challenge.id);
+    await load();
+    setScreen(CALENDAR);
+  }
+  async function advance(challenge: Challenge) {
+    if (challenge.targetDays === 90) return;
+    const target = challenge.targetDays === 30 ? 60 : 90;
+    await setTarget(challenge.id, target);
+    setItems(all => all.map(item => item.id === challenge.id ? { ...item, targetDays: target, status: 'active' } : item));
+  }
+  async function seed() {
+    await seedDemoData(today);
+    await load();
+    setScreen(CALENDAR);
+  }
+
+  let nameNumber = 1;
+  while (items.some(item => item.title === `챌린지${nameNumber}`)) nameNumber++;
+
+  return (
+    <SafeAreaView style={[s.safe, { backgroundColor: c.bg }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View style={styles.frame} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+        {onboarded === null ? (
+          <View style={s.center}>
+            {notice ? <><Text style={{ color: c.ink }}>{notice}</Text><Button c={c} label="다시 시도" onPress={initialize} /></>
+              : <ActivityIndicator color={c.accent} />}
+          </View>
+        ) : !onboarded ? (
+          width > 0 && <Onboarding c={c} width={width} onFinish={async () => {
+            await setOnboardingComplete();
+            setOnboarded(true);
+          }} />
+        ) : (
+          <>
+            <View style={s.calendarLayer} pointerEvents={screen.type === 'calendar' ? 'auto' : 'none'}
+              accessibilityElementsHidden={screen.type !== 'calendar'} importantForAccessibility={screen.type === 'calendar' ? 'auto' : 'no-hide-descendants'}>
+              <View style={styles.toolbar}>
+                <Text style={[s.brand, { color: c.ink }]}>ONE DAY ONE</Text>
+                <Button c={c} label={isDark ? '☀' : '◐'} accessibilityLabel={isDark ? '라이트 모드' : '다크 모드'}
+                  onPress={() => setIsDark(value => !value)} />
+              </View>
+              {items.length > 0 ? (
+                <>
+                  <View style={s.nav}>
+                    {items.length > 1 && <Button c={c} label="‹" accessibilityLabel="이전 챌린지" disabled={selectedIndex === 0} onPress={() => pager.current?.goTo(selectedIndex - 1)} />}
+                    <ChallengeTabs c={c} items={items} primaryId={primaryId} selectedId={selectedId} onSelect={index => pager.current?.goTo(index)} />
+                    {items.length > 1 && <Button c={c} label="›" accessibilityLabel="다음 챌린지" disabled={selectedIndex === items.length - 1} onPress={() => pager.current?.goTo(selectedIndex + 1)} />}
+                  </View>
+                  {width > 0 && <Pager key={items.map(item => item.id).join(',')} ref={pager} width={width} initialIndex={selectedIndex}
+                    onPage={index => setSelectedId(items[index].id)}>
+                    {items.map(item => (
+                      <ChallengeCalendar key={item.id} c={c} challenge={item} records={records[item.id] ?? EMPTY_RECORDS}
+                        today={today} primary={item.id === primaryId} onPrimary={makePrimary} onDashboard={openDashboard} onRecord={openRecord} />
+                    ))}
+                  </Pager>}
+                </>
+              ) : (
+                <View style={s.center}>
+                  <Panel c={c} style={[s.empty, { backgroundColor: c.soft }]}>
+                    <Text style={[styles.title, { color: c.ink }]}>오늘부터, 하나씩.</Text>
+                    <Text style={[styles.bodyText, { color: c.muted }]}>이어가고 싶은 작은 목표를 정하고 첫 챌린지를 시작해 보세요.</Text>
+                    <Button c={c} label="＋ 첫 챌린지 만들기" tone="primary" onPress={openCreate} />
+                    {__DEV__ && <Button c={c} label="테스트 데이터 추가" onPress={() => void seed().catch(() => setNotice('테스트 데이터를 추가하지 못했어요.'))} />}
+                  </Panel>
+                </View>
+              )}
+              {!!notice && (
+                <View style={s.notice}>
+                  <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.ink, flex: 1 }]}>{notice}</Text>
+                  <Button c={c} label="닫기" onPress={() => setNotice('')} />
+                </View>
+              )}
+              <View style={s.footer}>
+                {items.length > 0 && <Button c={c} label="＋ 새 챌린지" tone="primary" style={{ alignSelf: 'flex-end' }} onPress={openCreate} />}
+                <View accessibilityLabel="광고 영역" style={[s.ad, { borderColor: c.line, backgroundColor: c.surface }]}>
+                  <Text style={[styles.caption, { color: c.muted }]}>광고 영역</Text>
+                </View>
+              </View>
+            </View>
+            {screen.type !== 'calendar' && (
+              <Animated.View style={[s.detail, { backgroundColor: c.bg, transform: [{ translateX: translate }] }]} {...closeGesture.panHandlers}>
+                <View style={styles.toolbar}>
+                  <Button c={c} label="‹ 캘린더" onPress={returnToCalendar} />
+                  <Text style={[s.brand, { color: c.muted }]}>{screen.type === 'dashboard' ? '대시보드' : '챌린지 만들기'}</Text>
+                </View>
+                {screen.type === 'create' && <CreateChallenge c={c} isDark={isDark} customName={`챌린지${nameNumber}`} onCreate={create} />}
+                {dashboard && <ChallengeDashboard key={dashboard.id} c={c} isDark={isDark} challenge={dashboard}
+                  today={today} records={records[dashboard.id] ?? EMPTY_RECORDS} primary={dashboard.id === primaryId}
+                  onPrimary={() => void makePrimary(dashboard.id)} onAdvance={() => advance(dashboard)} onDelete={() => remove(dashboard)} onSeed={seed} />}
+              </Animated.View>
+            )}
+          </>
+        )}
+        {record && (
+          <Modal visible transparent animationType="fade" onRequestClose={() => { if (!recordBusy) setRecord(null); }}>
+            <View style={s.scrim}>
+              <Pressable accessibilityLabel="기록 창 닫기" onPress={() => !recordBusy && setRecord(null)} style={StyleSheet.absoluteFill} />
+              <Panel c={c} style={s.record}>
+                <Text style={[styles.section, { color: c.ink }]}>{record.date === today ? '오늘의 기록' : record.date}</Text>
+                <Text style={[styles.caption, { color: c.muted }]}>{items.find(item => item.id === record.id)?.title}</Text>
+                <View style={styles.row}>
+                  <Button c={c} label="성공" tone="primary" style={{ flex: 1 }} disabled={recordBusy} onPress={() => storeRecord('success')} />
+                  <Button c={c} label="실패" tone="danger" style={{ flex: 1 }} disabled={recordBusy} onPress={() => storeRecord('failure')} />
+                </View>
+                <Button c={c} label="취소" disabled={recordBusy} onPress={() => setRecord(null)} />
+              </Panel>
+            </View>
+          </Modal>
+        )}
+      </View>
+    </SafeAreaView>
+  );
 }
-function ChallengeSlide({challenge,records,today,c,width,interactive,onDashboard,onRecord,onScroll,onLayout}:{challenge:Challenge|null;records:DayRecord[];today:string;c:typeof light;width:number;interactive:boolean;onDashboard:()=>void;onRecord:(date:string)=>void;onScroll:(offset:number)=>void;onLayout:(height:number,ref:ScrollViewInstance|null)=>void}){
- const scrollRef=React.useRef<ScrollViewInstance|null>(null);
- const days=challenge?Array.from({length:challenge.targetDays},(_,i)=>addDays(challenge.startDate,i)):Array.from({length:30},()=> '');
- const stats=challenge?challengeStats(challenge,records,today):null;
-  return <View style={{width,flex:1,gap:9}}><View style={[s.summary,{backgroundColor:c.surface,borderColor:c.line}]}><View style={{flex:1,minWidth:0,gap:2}}><Text numberOfLines={1} style={[s.summaryTitle,{color:c.ink}]}>{challenge?.title||'ONE DAY ONE'}</Text><Text numberOfLines={1} style={[s.summaryText,{color:c.muted}]}>{stats?`${stats.streak}일 연속 · 성공률 ${stats.rate}%`:'하루에 하나씩 시작해요'}</Text></View>{interactive&&<Pressable accessibilityLabel="대시보드" onPress={onDashboard} style={[s.summaryDashboard,{backgroundColor:c.blueSoft}]}><Text style={{color:c.blue,fontSize:13}}>◴</Text><Text style={{color:c.blue,fontSize:11,fontWeight:'700'}}>대시보드</Text></Pressable>}</View><ScrollView ref={scrollRef} style={{flex:1}} onScroll={e=>onScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16} onLayout={e=>onLayout(e.nativeEvent.layout.height,scrollRef.current)} contentContainerStyle={s.calendarScrollContent}><Calendar selected={challenge} days={days} records={records} today={today} c={c} interactive={interactive} onPress={onRecord}/></ScrollView></View>
+
+function ChallengeTabs({ c, items, primaryId, selectedId, onSelect }: {
+  c: typeof light; items: Challenge[]; primaryId: number | null; selectedId: number | null; onSelect: (index: number) => void;
+}) {
+  const ref = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const layouts = useRef<Record<number, number>>({});
+  useEffect(() => {
+    if (selectedId !== null && layouts.current[selectedId] !== undefined) {
+      ref.current?.scrollTo({ x: Math.max(0, layouts.current[selectedId] - 20), animated: true });
+    }
+  }, [selectedId]);
+  return (
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, minWidth: 0 }} contentContainerStyle={styles.row}>
+      {items.map((item, index) => (
+        <View key={item.id} onLayout={event => {
+          layouts.current[item.id] = event.nativeEvent.layout.x;
+          if (item.id === selectedId) ref.current?.scrollTo({ x: Math.max(0, layouts.current[item.id] - 20), animated: false });
+        }}>
+          <Button c={c} label={`${primaryId === item.id ? '★ ' : ''}${item.title.length > 16 ? `${item.title.slice(0, 16)}…` : item.title}`}
+            accessibilityLabel={`${item.title}${primaryId === item.id ? ', 대표 챌린지' : ''}`}
+            tone={selectedId === item.id ? 'primary' : 'quiet'} onPress={() => onSelect(index)} />
+        </View>
+      ))}
+    </ScrollView>
+  );
 }
-function Calendar({selected,days,records,today,c,interactive,onPress}:{selected:Challenge|null;days:string[];records:DayRecord[];today:string;c:typeof light;interactive:boolean;onPress:(d:string)=>void}){
- const target=selected?.targetDays||30;
- return <View style={s.calWrap}>
-  <View style={[s.calHeader,{justifyContent:'flex-end'}]}><Text style={[s.target,{color:c.muted}]}>{selected?`${target}일 챌린지`:''}</Text></View>
-  <View style={s.grid}>{days.map((date,i)=>{
-   const state=selected&&date?dayState(selected,date,records,today):'future';
-   const current=date===today;
-   const editable=interactive&&!!selected&&!!date&&canEditDate(date,today);
-   const ballStyle:StyleProp<ViewStyle>=[s.dayBall,state==='success'&&{backgroundColor:c.blue},state==='failure'&&{backgroundColor:c.redSoft,borderWidth:1,borderColor:c.red},state==='unrecorded'&&{backgroundColor:editable?c.blueSoft:c.surface,borderWidth:editable?2:1,borderColor:editable?c.blue:c.line},state==='future'&&{backgroundColor:'transparent',borderStyle:'dashed' as const,borderWidth:1,borderColor:c.line},current&&state==='pending'&&{backgroundColor:c.blueSoft,borderColor:c.blue,borderWidth:2},editable&&(state==='success'||state==='failure')&&{borderWidth:2,borderColor:state==='success'?c.ink:c.blue}];
-   const textColor=state==='success'?'#fff':state==='failure'?c.red:state==='unrecorded'&&!editable?c.muted:state==='future'?c.future:c.ink;
-   return <Pressable key={`${i}-${date}`} accessibilityLabel={`${i+1}일 차, ${state==='success'?'성공':state==='failure'?'실패':state==='unrecorded'?'미기록':state==='pending'?'오늘 기록 대기':'예정'}, ${editable?'수정 가능':'수정 불가'}`} disabled={!editable} onPress={()=>date&&onPress(date)} style={s.daySlot}><View style={ballStyle}><Text style={[s.dayText,{color:textColor}]}>{selected&&date?i+1:''}</Text></View></Pressable>
-  })}</View>
-  <View style={s.calendarLegend}><View style={s.legendItem}><View style={[s.legendDot,{backgroundColor:c.blue}]}/><Text style={[s.legendText,{color:c.muted}]}>성공</Text></View><View style={s.legendItem}><View style={[s.legendDot,{backgroundColor:c.redSoft,borderColor:c.red,borderWidth:1}]}/><Text style={[s.legendText,{color:c.muted}]}>실패</Text></View><View style={s.legendItem}><View style={[s.legendDot,{backgroundColor:c.blueSoft,borderColor:c.blue,borderWidth:2}]}/><Text style={[s.legendText,{color:c.muted}]}>오늘 포함 최근 6일 수정 가능</Text></View></View>
- </View>
-}
-function SmallStat({c,label,value}:{c:typeof light;label:string;value:string}){return <View style={[s.smallStat,{backgroundColor:c.surface,borderColor:c.line}]}><Text style={[s.smallLabel,{color:c.muted}]}>{label}</Text><Text style={[s.smallValue,{color:c.ink}]}>{value}</Text></View>}
-function Onboarding({c,page,setPage,finish}:{c:typeof light;page:number;setPage:(n:number)=>void;finish:()=>void}){
- const dragX=React.useRef(new Animated.Value(0)).current;
- const busy=React.useRef(false);
- const panelWidth=Dimensions.get('window').width-52;
- const slidePage=(direction:number)=>{const next=page+direction;if(next<0||next>=ONBOARDING_PAGES.length){Animated.spring(dragX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start();return}if(busy.current)return;busy.current=true;Animated.spring(dragX,{toValue:-direction*panelWidth,stiffness:240,damping:28,useNativeDriver:true}).start(({finished})=>{if(finished){setPage(next);dragX.setValue(0)}busy.current=false})};
- const pan=PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>3&&Math.abs(g.dx)>Math.abs(g.dy)*1.1,onPanResponderGrant:()=>dragX.setValue(0),onPanResponderMove:(_,g)=>dragX.setValue(Math.max(-panelWidth*.95,Math.min(panelWidth*.95,g.dx))),onPanResponderRelease:(_,g)=>{if(g.dx<-45||g.vx<-.35)slidePage(1);else if(g.dx>45||g.vx>.35)slidePage(-1);else Animated.spring(dragX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start()},onPanResponderTerminate:()=>Animated.spring(dragX,{toValue:0,stiffness:260,damping:25,useNativeDriver:true}).start()});
- const pagePanel=(index:number)=>{if(index<0||index>=ONBOARDING_PAGES.length)return <View key={`empty-${index}`} style={{width:panelWidth}}/>;const pageItem=ONBOARDING_PAGES[index];return <View key={`onboarding-${index}`} style={{width:panelWidth,alignItems:'center',gap:23,paddingHorizontal:8}}><View style={{width:188,height:188,borderRadius:64,backgroundColor:c.blueSoft,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:index===2?68:52,fontWeight:'900',letterSpacing:-2,color:c.blue}}>{pageItem.visual}</Text></View><Text style={{fontSize:10,fontWeight:'800',letterSpacing:2,color:c.blue}}>{pageItem.eyebrow}</Text><Text style={{fontSize:34,lineHeight:43,fontWeight:'800',letterSpacing:-1.3,textAlign:'center',color:c.ink}}>{pageItem.title}</Text><Text style={{fontSize:16,lineHeight:27,textAlign:'center',color:c.muted}}>{pageItem.body}</Text><View style={{paddingHorizontal:14,paddingVertical:9,borderRadius:18,backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}><Text style={{fontSize:12,lineHeight:19,fontWeight:'700',textAlign:'center',color:c.ink}}>{pageItem.accent}</Text></View></View>};
- return <SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:c.bg}}><StatusBar barStyle="dark-content"/><View style={{flex:1,padding:26,justifyContent:'space-between'}} {...pan.panHandlers}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{fontSize:12,fontWeight:'900',letterSpacing:2,color:c.blue}}>ONE DAY ONE</Text><Pressable onPress={finish} hitSlop={12}><Text style={{fontSize:13,color:c.muted}}>건너뛰기</Text></Pressable></View><View style={{overflow:'hidden',alignSelf:'stretch'}}><Animated.View style={{width:panelWidth*3,flexDirection:'row',transform:[{translateX:Animated.add(dragX,-panelWidth)}]}}>{pagePanel(page-1)}{pagePanel(page)}{pagePanel(page+1)}</Animated.View></View><View style={{gap:20}}><View style={{flexDirection:'row',justifyContent:'center',gap:8}}>{ONBOARDING_PAGES.map((_,i)=><View key={i} style={{width:i===page?22:7,height:7,borderRadius:4,backgroundColor:i===page?c.blue:c.line}}/>)}</View><Pressable onPress={()=>page===ONBOARDING_PAGES.length-1?finish():slidePage(1)} style={{height:58,borderRadius:19,backgroundColor:c.blue,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:16,fontWeight:'800',color:'#fff'}}>{page===ONBOARDING_PAGES.length-1?'시작하기':'다음'}</Text></Pressable></View></View></SafeAreaView>
-}
- const s=StyleSheet.create({safe:{flex:1},root:{flex:1},top:{height:52,paddingHorizontal:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},headerArea:{paddingHorizontal:16,paddingBottom:7},headerBar:{minHeight:44,flexDirection:'row',alignItems:'center',gap:10},topTitle:{fontSize:15,fontWeight:'700'},topActions:{flexDirection:'row',alignItems:'center',flex:1,justifyContent:'flex-end'},back:{flexDirection:'row',alignItems:'center',gap:5},picker:{gap:5,paddingHorizontal:0,flexDirection:'row',justifyContent:'flex-start',alignItems:'center',minHeight:44},pickerItem:{paddingVertical:7,paddingHorizontal:12,borderRadius:14,maxWidth:135,borderWidth:1},modeButton:{width:36,height:36,borderRadius:13,borderWidth:1,alignItems:'center',justifyContent:'center'},calendarScreen:{flex:1,paddingHorizontal:18,paddingTop:6,paddingBottom:8,gap:9},summary:{minHeight:58,borderRadius:16,borderWidth:1,paddingHorizontal:14,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:10},summaryTitle:{fontSize:14,fontWeight:'800',letterSpacing:-.2},summaryText:{fontSize:11,fontWeight:'600'},summaryDashboard:{height:38,paddingHorizontal:11,borderRadius:13,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},calendarScroll:{flex:1},calendarScrollContent:{paddingBottom:22},calWrap:{width:'100%',maxWidth:390,alignSelf:'center'},calHeader:{height:30,flexDirection:'row',alignItems:'center',paddingHorizontal:9,marginBottom:10},month:{fontSize:17,fontWeight:'700',letterSpacing:-.3},target:{fontSize:11},grid:{flexDirection:'row',flexWrap:'wrap',width:'100%',alignSelf:'center'},daySlot:{width:'20%',height:56,alignItems:'center',justifyContent:'center'},dayBall:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center'},dayText:{fontSize:18,fontWeight:'800',fontVariant:['tabular-nums']},adBanner:{height:48,width:'100%',maxWidth:390,alignSelf:'center',borderRadius:14,borderWidth:1,alignItems:'center',justifyContent:'center'},fab:{position:'absolute',right:19,bottom:10,width:54,height:54,borderRadius:20,alignItems:'center',justifyContent:'center',elevation:6,shadowColor:'#000',shadowOpacity:.17,shadowRadius:9,shadowOffset:{width:0,height:4}},fabText:{color:'#fff',fontSize:30,fontWeight:'300',lineHeight:34},sheetScrim:{...StyleSheet.absoluteFill,justifyContent:'flex-end',backgroundColor:'rgba(20,24,32,0.28)',zIndex:10},recordSheet:{marginHorizontal:8,marginBottom:8,paddingHorizontal:20,paddingTop:12,paddingBottom:14,borderRadius:24,borderWidth:1,elevation:12,shadowColor:'#000',shadowOpacity:.14,shadowRadius:16,shadowOffset:{width:0,height:-4}},sheetHandle:{alignSelf:'center',width:38,height:4,borderRadius:4,backgroundColor:'#AEB2B9',marginBottom:18},sheetTitle:{fontSize:20,fontWeight:'800',textAlign:'center'},sheetDate:{fontSize:12,textAlign:'center',marginTop:6},sheetButtons:{flexDirection:'row',gap:10,marginTop:20},sheetButton:{flex:1,height:52,borderRadius:16,alignItems:'center',justifyContent:'center'},sheetButtonText:{color:'#fff',fontWeight:'800',fontSize:15},sheetCancel:{alignItems:'center',paddingTop:14},timeCard:{height:58,flex:1,paddingHorizontal:14,borderRadius:16,borderWidth:1,flexDirection:'row',alignItems:'center',gap:10},addTimeButton:{minHeight:48,borderRadius:16,borderWidth:1,borderStyle:'dashed' as const,alignItems:'center',justifyContent:'center'},calendarLegend:{flexDirection:'row',alignItems:'center',justifyContent:'center',flexWrap:'wrap',gap:12,marginTop:12,paddingHorizontal:4},legendItem:{flexDirection:'row',alignItems:'center',gap:5},legendDot:{width:12,height:12,borderRadius:6},legendText:{fontSize:10},dashboard:{padding:20,paddingBottom:30,gap:14},dashName:{fontSize:23,fontWeight:'700',letterSpacing:-.5},dashSub:{fontSize:11,marginTop:-9},statCard:{padding:20,borderRadius:20,borderWidth:1},statLabel:{fontSize:12},statBig:{fontSize:48,fontWeight:'700',marginTop:4,letterSpacing:-1},statUnit:{fontSize:22},track:{height:6,borderRadius:4,overflow:'hidden',marginTop:12},fill:{height:6,borderRadius:4},statSmall:{fontSize:10,marginTop:10},statRow:{flexDirection:'row',gap:10},smallStat:{flex:1,padding:16,borderRadius:17,borderWidth:1,gap:10},smallLabel:{fontSize:10},smallValue:{fontSize:18,fontWeight:'700'},advance:{padding:15,borderRadius:14,alignItems:'center'},deleteAction:{marginTop:12,padding:16,borderRadius:15,borderWidth:1,alignItems:'center'},seedAction:{padding:13,borderRadius:13,borderWidth:1,alignItems:'center'},createWrap:{flex:1},createPage:{padding:22,gap:14},createTitle:{fontSize:25,fontWeight:'700',marginBottom:7},input:{height:50,borderRadius:13,borderWidth:1,paddingHorizontal:14,fontSize:14},categories:{flexDirection:'row',flexWrap:'wrap',gap:8},category:{paddingVertical:10,paddingHorizontal:13,borderRadius:12,borderWidth:1},formLabel:{fontSize:11,marginTop:8},submit:{height:50,borderRadius:14,alignItems:'center',justifyContent:'center',marginTop:14},cancel:{alignItems:'center',padding:12}});
+
+const s = StyleSheet.create({
+  safe: { flex: 1 },
+  calendarLayer: { flex: 1, minHeight: 0, gap: 8 },
+  brand: { fontSize: 14, fontWeight: '800', letterSpacing: 1.7 },
+  nav: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, marginBottom: 4 },
+  center: { flex: 1, justifyContent: 'center', padding: 18, gap: 14 },
+  empty: { padding: 22, gap: 18 },
+  footer: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
+  ad: { height: 40, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  detail: { ...StyleSheet.absoluteFill, zIndex: 1 },
+  scrim: { flex: 1, backgroundColor: '#111b2077', justifyContent: 'center', padding: 16 },
+  record: { alignSelf: 'center', width: '100%', maxWidth: 420, padding: 20 },
+});

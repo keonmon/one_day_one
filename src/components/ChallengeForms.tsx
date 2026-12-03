@@ -1,0 +1,254 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  addChallengeReminder, deleteChallengeReminder, listChallengeReminders, setReminderEnabled,
+  updateChallengeReminder, type ChallengeReminder,
+} from '../data/database';
+import { challengeStats, type Challenge, type DayRecord } from '../domain/challenge';
+import { cancelReminderNotification, DEFAULT_REMINDER_MESSAGE, scheduleDailyReminder } from '../services/reminders';
+import ReminderTimePicker from './ReminderTimePicker';
+import { Button, Panel, styles, type Palette } from './ui';
+
+export type ReminderDraft = { time: string; message: string };
+const defaultDraft = (): ReminderDraft => ({ time: '20:00', message: DEFAULT_REMINDER_MESSAGE });
+const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.';
+
+function Field({ c, value, onChange, label, multiline = false }: {
+  c: Palette; value: string; onChange: (value: string) => void; label: string; multiline?: boolean;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={[styles.caption, { color: c.muted }]}>{label}</Text>
+      <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} multiline={multiline}
+        maxLength={multiline ? 180 : 60}
+        style={[styles.input, { color: c.ink, backgroundColor: c.bg, borderColor: c.line }, multiline && s.multiline]} />
+    </View>
+  );
+}
+
+export function CreateChallenge({ c, isDark, customName, onCreate }: {
+  c: Palette; isDark: boolean; customName: string;
+  onCreate: (title: string, category: string, reminders: ReminderDraft[]) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(customName);
+  const [category, setCategory] = useState('나만의 챌린지');
+  const [reminders, setReminders] = useState([defaultDraft()]);
+  const [picker, setPicker] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+
+  const update = (index: number, patch: Partial<ReminderDraft>) =>
+    setReminders(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+
+  async function submit() {
+    if (saving.current) return;
+    if (!title.trim()) return setError('챌린지 이름을 입력해 주세요.');
+    if (reminders.some(row => !row.message.trim())) return setError('알림 문구를 입력해 주세요.');
+    if (new Set(reminders.map(row => row.time)).size !== reminders.length) return setError('각 알림의 시간을 다르게 설정해 주세요.');
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try { await onCreate(title.trim(), category, reminders); }
+    catch (cause) { setError(errorText(cause)); }
+    finally { saving.current = false; setBusy(false); }
+  }
+
+  return (
+    <ScrollView style={s.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>새 챌린지</Text>
+      <Panel c={c}>
+        <Field c={c} label="챌린지 이름" value={title} onChange={setTitle} />
+        <View style={styles.wrap}>
+          {['나만의 챌린지', '금연', '금주', '카페인 프리'].map(name => (
+            <Button key={name} c={c} label={name} tone={category === name ? 'primary' : 'quiet'} onPress={() => {
+              setCategory(name);
+              setTitle(name === '나만의 챌린지' ? customName : name);
+            }} />
+          ))}
+        </View>
+      </Panel>
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>매일 알림</Text>
+        {reminders.length === 0 && <Text style={{ color: c.muted }}>알림 없이 시작할 수 있어요.</Text>}
+        {reminders.map((row, index) => (
+          <View key={index} style={[s.formRow, { borderColor: c.line }]}>
+            <View style={styles.row}>
+              <Button c={c} label={`${row.time}  시간 변경`} style={s.flex} disabled={busy} onPress={() => { Keyboard.dismiss(); setPicker(index); }} />
+              <Button c={c} label="삭제" tone="danger" disabled={busy} onPress={() => setReminders(rows => rows.filter((_, i) => i !== index))} />
+            </View>
+            <Field c={c} label="알림 문구" multiline value={row.message} onChange={message => update(index, { message })} />
+          </View>
+        ))}
+        <Button c={c} label="＋ 알림 추가" disabled={busy} onPress={() => {
+          Keyboard.dismiss();
+          setPicker(reminders.length);
+          setError('');
+        }} />
+      </Panel>
+      {!!error && <Text accessibilityLiveRegion="polite" style={{ color: c.danger }}>{error}</Text>}
+      <Button c={c} label={busy ? '저장 중…' : '챌린지 시작'} tone="primary" disabled={busy} onPress={submit} />
+      {picker !== null && (
+        <ReminderTimePicker visible initialTime={reminders[picker]?.time ?? '20:00'} isDark={isDark}
+          onCancel={() => setPicker(null)} onConfirm={time => {
+            if (!time) return;
+            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultDraft(), time }]);
+            else update(picker, { time });
+            setPicker(null);
+          }} />
+      )}
+    </ScrollView>
+  );
+}
+
+export function ChallengeDashboard({ c, isDark, challenge, records, today, primary, onPrimary, onAdvance, onDelete, onSeed }: {
+  c: Palette; isDark: boolean; challenge: Challenge; records: DayRecord[]; today: string; primary: boolean;
+  onPrimary: () => void; onAdvance: () => Promise<void>; onDelete: () => Promise<void>; onSeed: () => Promise<void>;
+}) {
+  const [reminders, setReminders] = useState<ChallengeReminder[]>([]);
+  const [draft, setDraft] = useState<(ReminderDraft & { id?: number }) | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [notice, setNotice] = useState('');
+  const running = useRef(true);
+  const stats = challengeStats(challenge, records, today);
+
+  useEffect(() => {
+    let mounted = true;
+    listChallengeReminders(challenge.id).then(rows => { if (mounted) setReminders(rows); })
+      .catch(error => { if (mounted) setNotice(errorText(error)); })
+      .finally(() => { if (mounted) { running.current = false; setBusy(false); } });
+    return () => { mounted = false; };
+  }, [challenge.id]);
+
+  async function run(work: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setNotice('');
+    try { await work(); }
+    catch (error) { setNotice(errorText(error)); }
+    finally { running.current = false; setBusy(false); }
+  }
+  async function reload() {
+    const rows = await listChallengeReminders(challenge.id);
+    setReminders(rows);
+    return rows;
+  }
+  async function syncDevice(reminder: ChallengeReminder, enabled: boolean) {
+    if (Platform.OS === 'web') return;
+    try {
+      if (!enabled) await cancelReminderNotification(reminder.id, challenge.title);
+      else if (!await scheduleDailyReminder(challenge.id, reminder.id, challenge.title, reminder.time, reminder.message)) {
+        setNotice('설정은 저장됐어요. 기기에서 알림을 허용해 주세요.');
+      }
+    } catch {
+      setNotice('설정은 저장됐지만 기기 알림을 갱신하지 못했어요.');
+    }
+  }
+  function saveDraft() {
+    if (!draft) return;
+    if (!draft.message.trim()) return setNotice('알림 문구를 입력해 주세요.');
+    if (reminders.some(row => row.id !== draft.id && row.time === draft.time)) return setNotice('이미 등록된 시간이에요.');
+    void run(async () => {
+      const current = reminders.find(row => row.id === draft.id);
+      if (draft.id === undefined) await addChallengeReminder(challenge.id, draft.time, draft.message);
+      else await updateChallengeReminder(draft.id, draft.time, draft.message);
+      const rows = await reload();
+      setDraft(null);
+      const saved = rows.find(row => row.time === draft.time);
+      if (saved?.enabled) {
+        if (current?.enabled) await syncDevice(current, false);
+        await syncDevice(saved, true);
+      }
+    });
+  }
+
+  return (
+    <ScrollView style={s.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>{challenge.title}</Text>
+      <View style={styles.wrap}>
+        <Text style={[styles.caption, { color: c.muted }]}>{challenge.startDate} 시작 · {challenge.targetDays}일 목표</Text>
+        <Button c={c} label={primary ? '★ 대표 챌린지' : '☆ 대표로 설정'} disabled={primary || busy} onPress={onPrimary} />
+      </View>
+      <Panel c={c} style={{ backgroundColor: c.soft }}>
+        <Text style={[styles.caption, { color: c.accent }]}>성공률</Text>
+        <Text style={{ color: c.ink, fontSize: 46, fontWeight: '800' }}>{stats.rate}%</Text>
+        <View style={[s.track, { backgroundColor: c.line }]}><View style={{ width: `${stats.rate}%`, height: 6, backgroundColor: c.accent }} /></View>
+        <Text style={[styles.caption, { color: c.muted }]}>기록 기준 {stats.denominator}일 · 성공 {stats.successful}일</Text>
+      </Panel>
+      <View style={styles.row}>
+        {[['연속 성공', `${stats.streak}일`], ['진행 일차', `${stats.elapsed}일`], ['목표일', stats.goalDate]].map(([label, value]) => (
+          <Panel key={label} c={c} style={{ flex: 1, minWidth: 0, paddingHorizontal: 9 }}>
+            <Text style={[styles.caption, { color: c.muted }]}>{label}</Text>
+            <Text style={{ color: c.ink, fontWeight: '800' }}>{value}</Text>
+          </Panel>
+        ))}
+      </View>
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>챌린지 알림</Text>
+        {!busy && reminders.length === 0 && <Text style={[styles.caption, { color: c.muted }]}>등록된 알림이 없어요.</Text>}
+        {reminders.map(row => (
+          <View key={row.id} style={[s.formRow, { borderColor: c.line }]}>
+            <View style={styles.row}>
+              <Text style={[styles.section, s.flex, { color: c.ink }]}>{row.time}</Text>
+              <Text style={[styles.caption, { color: c.muted }]}>{row.enabled ? '켜짐' : '꺼짐'}</Text>
+              <Switch accessibilityLabel={`${row.time} 알림`} value={row.enabled} disabled={busy}
+                trackColor={{ true: c.accent, false: c.line }} onValueChange={enabled => void run(async () => {
+                  await setReminderEnabled(row.id, enabled);
+                  await reload();
+                  await syncDevice(row, enabled);
+                })} />
+            </View>
+            <Text style={[styles.bodyText, { color: c.muted }]}>{row.message}</Text>
+            <View style={styles.wrap}>
+              <Button c={c} label="수정" disabled={busy} onPress={() => setDraft({ id: row.id, time: row.time, message: row.message })} />
+              <Button c={c} label="삭제" tone="danger" disabled={busy} onPress={() => void run(async () => {
+                await deleteChallengeReminder(row.id);
+                await reload();
+                if (draft?.id === row.id) setDraft(null);
+                await syncDevice(row, false);
+              })} />
+            </View>
+          </View>
+        ))}
+        {draft ? (
+          <View style={[s.formRow, { borderColor: c.line }]}>
+            <Text style={[styles.section, { color: c.ink }]}>{draft.id === undefined ? '새 알림' : '알림 수정'}</Text>
+            <Button c={c} label={`${draft.time}  시간 변경`} disabled={busy} onPress={() => { Keyboard.dismiss(); setPicker(true); }} />
+            <Field c={c} label="알림 문구" multiline value={draft.message} onChange={message => setDraft({ ...draft, message })} />
+            <View style={styles.row}>
+              <Button c={c} label="취소" disabled={busy} onPress={() => setDraft(null)} />
+              <Button c={c} label="저장" tone="primary" style={s.flex} disabled={busy} onPress={saveDraft} />
+            </View>
+          </View>
+        ) : <Button c={c} label="＋ 알림 추가" disabled={busy} onPress={() => setDraft(defaultDraft())} />}
+        {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.muted }]}>{notice}</Text>}
+      </Panel>
+      {stats.elapsed >= challenge.targetDays && challenge.targetDays < 90 && (
+        <Button c={c} label={`${challenge.targetDays + 30}일 목표에 도전`} tone="primary" disabled={busy} onPress={() => void run(onAdvance)} />
+      )}
+      {confirmDelete ? (
+        <Panel c={c}>
+          <Text style={[styles.bodyText, { color: c.ink }]}>챌린지와 날짜별 기록, 알림을 함께 삭제할까요?</Text>
+          <View style={styles.wrap}>
+            <Button c={c} label="취소" disabled={busy} onPress={() => setConfirmDelete(false)} />
+            <Button c={c} label="챌린지 삭제" tone="danger" disabled={busy} onPress={() => void run(onDelete)} />
+          </View>
+        </Panel>
+      ) : <Button c={c} label="챌린지 삭제" tone="danger" disabled={busy} onPress={() => setConfirmDelete(true)} />}
+      {__DEV__ && <Button c={c} label="테스트 챌린지 데이터 추가" disabled={busy} onPress={() => void run(onSeed)} />}
+      {picker && draft && <ReminderTimePicker visible initialTime={draft.time} isDark={isDark} onCancel={() => setPicker(false)}
+        onConfirm={time => { if (time) { setDraft({ ...draft, time }); setPicker(false); } }} />}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  scroll: { flex: 1, minHeight: 0 },
+  flex: { flex: 1 },
+  track: { height: 6, borderRadius: 4, overflow: 'hidden' },
+  formRow: { borderTopWidth: 1, paddingTop: 12, gap: 10 },
+  multiline: { minHeight: 72, textAlignVertical: 'top' },
+});
