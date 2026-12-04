@@ -1,0 +1,44 @@
+import React, { useState } from 'react';
+import { ScrollView, Text } from 'react-native';
+import type { ReminderPermission } from '../services/reminderPermission';
+import { Button, Panel, styles, type Palette } from './ui';
+
+export function Settings({ c, permission, onPermission, onPreview, onSeed }: {
+  c: Palette; permission: ReminderPermission; onPermission: () => Promise<void>;
+  onPreview: () => void; onSeed?: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const status = {
+    checking: '권한 확인 중', granted: '허용됨', requestable: '허용 필요',
+    blocked: '기기 설정에서 허용 필요', unsupported: '웹 미리보기에서 지원하지 않음', error: '권한 상태 확인 실패',
+  }[permission];
+  async function run(action: () => Promise<void>, success = '') {
+    setBusy(true);
+    setNotice('');
+    try { await action(); setNotice(success); }
+    catch { setNotice('작업을 완료하지 못했어요. 다시 시도해 주세요.'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>설정</Text>
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>앱 권한</Text>
+        <Text style={[styles.bodyText, { color: c.ink }]}>챌린지 알림 · {status}</Text>
+        <Text style={[styles.caption, { color: c.muted }]}>하루를 떠올리고 싶은 시간에 한 번 알려드려요.</Text>
+        {permission !== 'unsupported' && permission !== 'granted' && (
+          <Button c={c} label={permission === 'blocked' ? '기기 설정 열기' : permission === 'error' ? '권한 다시 확인' : '알림 권한 허용'}
+            icon="⚙" disabled={busy || permission === 'checking'} onPress={() => void run(onPermission)} />
+        )}
+      </Panel>
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>미리보기</Text>
+        <Button c={c} label="온보딩 다시 보기" icon="▷" onPress={onPreview} />
+        {onSeed && <Button c={c} label="테스트 챌린지 데이터 추가" icon="+" disabled={busy}
+          onPress={() => void run(onSeed, '12가지 테스트 상황을 준비했어요. 챌린지 목록에서 확인할 수 있어요.')} />}
+      </Panel>
+      {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.accent }]}>{notice}</Text>}
+    </ScrollView>
+  );
+}

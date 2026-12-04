@@ -1,4 +1,6 @@
 import type { Challenge, DayRecord } from '../domain/challenge';
+import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
+import { demoChallenges, uniqueDemoTitle } from './demoChallenges';
 
 export type ChallengeReminder = {
   id: number;
@@ -13,6 +15,7 @@ type WebStore = {
   records: Record<number, DayRecord[]>;
   reminders: ChallengeReminder[];
   settings: Record<string, string>;
+  evaluations: Evaluation[];
   nextChallengeId: number;
   nextReminderId: number;
 };
@@ -23,6 +26,7 @@ const emptyStore = (): WebStore => ({
   records: {},
   reminders: [],
   settings: {},
+  evaluations: [],
   nextChallengeId: 1,
   nextReminderId: 1,
 });
@@ -48,6 +52,17 @@ function persist() {
 export async function getOnboardingComplete() {
   return store().settings.onboarding_complete === 'true';
 }
+export async function listEvaluations(): Promise<Evaluation[]> {
+  const data = store();
+  if (!data.settings[EVALUATION_COPY_KEY]) {
+    const updated = new Map(data.evaluations.map(rule => [rule.minRate, rule]));
+    DEFAULT_EVALUATIONS.forEach(rule => updated.set(rule.minRate, rule));
+    data.evaluations = [...updated.values()];
+    data.settings[EVALUATION_COPY_KEY] = 'true';
+    persist();
+  }
+  return data.evaluations.map(rule => ({ ...rule }));
+}
 
 export async function setOnboardingComplete() {
   store().settings.onboarding_complete = 'true';
@@ -56,9 +71,24 @@ export async function setOnboardingComplete() {
 export async function getPrimaryChallengeId() {
   return Number(store().settings.primary_challenge) || null;
 }
-export async function setPrimaryChallengeId(id: number) {
+export async function setPrimaryChallengeId(id: number, ids: number[]) {
   store().settings.primary_challenge = String(id);
+  store().settings.challenge_order = JSON.stringify(ids);
   persist();
+}
+export async function getChallengeOrder(): Promise<number[]> {
+  return JSON.parse(store().settings.challenge_order ?? '[]');
+}
+export async function setChallengeOrder(ids: number[]) {
+  store().settings.challenge_order = JSON.stringify(ids);
+  persist();
+}
+export async function completeChallenge(id: number) {
+  const challenge = store().challenges.find(item => item.id === id);
+  if (challenge) {
+    challenge.status = 'completed';
+    persist();
+  }
 }
 export async function listAllRecords(): Promise<Record<number, DayRecord[]>> {
   return Object.fromEntries(Object.entries(store().records).map(([id, rows]) => [id, rows.map(row => ({ ...row }))]));
@@ -174,40 +204,17 @@ export async function deleteChallenge(challengeId: number) {
 
 export async function seedDemoData(today: string) {
   const data = store();
-  const samples = [
-    ['테스트 · 금연', '금연', 42, 60],
-    ['테스트 · 카페인 프리', '카페인 프리', 68, 90],
-    ['테스트 · 걷기', '습관 형성', 17, 30],
-  ] as const;
-
-  for (const [title, category, days, targetDays] of samples) {
-    let challenge = data.challenges.find(item => item.title === title);
-    if (!challenge) {
-      challenge = {
-        id: data.nextChallengeId++,
-        title,
-        category,
-        startDate: shiftDate(today, -days),
-        targetDays,
-        status: 'active',
-        reminderEnabled: false,
-        reminderTime: '20:00',
-      };
-      data.challenges.push(challenge);
-    } else {
-      challenge.startDate = shiftDate(today, -days);
-      challenge.targetDays = targetDays;
-      challenge.status = 'active';
-    }
-
-    const records = (data.records[challenge.id] ||= []);
-    for (let day = 0; day < days; day++) {
-      if (day % 11 === 4 || day % 13 === 7) continue;
-      const date = shiftDate(today, day - days);
-      if (!records.some(record => record.date === date)) {
-        records.push({ date, outcome: day % 9 === 5 ? 'failure' : 'success' });
-      }
-    }
+  const ids = new Set(data.challenges.map(item => item.id));
+  const titles = new Set(data.challenges.map(item => item.title));
+  for (const { key, title, startDate, targetDays, status, records } of demoChallenges(today)) {
+    if (ids.has(Number(data.settings[key]))) continue;
+    const id = data.nextChallengeId++;
+    data.challenges.push({
+      id, title: uniqueDemoTitle(title, titles), category: '테스트', startDate, targetDays, status,
+      reminderEnabled: false, reminderTime: '20:00',
+    });
+    data.records[id] = records;
+    data.settings[key] = String(id);
   }
   persist();
 }
@@ -220,10 +227,4 @@ function updateChallengeReminderSummary(data: WebStore, challengeId: number) {
     .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id)[0];
   challenge.reminderEnabled = Boolean(first);
   challenge.reminderTime = first?.time || '20:00';
-}
-
-function shiftDate(key: string, offset: number) {
-  const [year, month, day] = key.split('-').map(Number);
-  const date = new Date(year, month - 1, day + offset, 12);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }

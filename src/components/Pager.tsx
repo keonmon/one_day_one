@@ -1,12 +1,13 @@
 import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
-export type PagerHandle = { goTo: (index: number) => void };
+export type PagerHandle = { goTo: (index: number, animated?: boolean) => void };
 
 export const Pager = forwardRef<PagerHandle, {
   width: number; initialIndex?: number; onPage: (index: number) => void;
+  scrollEnabled?: boolean;
   children: ReactElement[];
-}>(function Pager({ width, initialIndex = 0, onPage, children }, ref) {
+}>(function Pager({ width, initialIndex = 0, onPage, children, scrollEnabled = true }, ref) {
   const scroll = useRef<ScrollViewInstance>(null);
   const current = useRef(initialIndex);
   const readyWidth = useRef(0);
@@ -22,19 +23,19 @@ export const Pager = forwardRef<PagerHandle, {
   }, [width]);
 
   useImperativeHandle(ref, () => ({
-    goTo(index) {
+    goTo(index, animated = Math.abs(index - current.current) <= 1) {
       if (!hasContent.current || !scroll.current) {
         pending.current = index;
         return;
       }
-      scroll.current?.scrollTo({ x: index * width, animated: Math.abs(index - current.current) <= 1 });
+      scroll.current.scrollTo({ x: index * width, animated });
     },
   }), [width]);
 
   return (
     <View style={s.viewport} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       {height > 0 && <ScrollView
-        ref={scroll} horizontal pagingEnabled nestedScrollEnabled directionalLockEnabled
+        ref={scroll} horizontal pagingEnabled nestedScrollEnabled directionalLockEnabled scrollEnabled={scrollEnabled}
         bounces={false} decelerationRate="fast" showsHorizontalScrollIndicator={false}
         removeClippedSubviews={false} scrollEventThrottle={16} contentOffset={offset}
         contentContainerStyle={{ height }} style={s.scroll}
