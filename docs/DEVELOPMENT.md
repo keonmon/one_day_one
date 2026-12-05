@@ -18,3 +18,11 @@ Windows에는 Xcode가 없어 로컬 iOS 네이티브 빌드를 할 수 없습�
 
 ## Expo Go 구분
 컴포넌트와 JavaScript/TypeScript 로직은 Expo Go에서 빠르게 확인할 수 있습니다. 네이티브 모듈의 정확한 지원 범위는 SDK 버전별로 확인해야 하며, 실제 로컬 알림 동작·권한과 향후 위젯은 실기기 development build 검증을 기준으로 합니다. iOS 실기기 개발 빌드/배포에는 Apple 서명 조건을 확인합니다.
+
+## Android 하단 배너
+
+Android Studio의 SDK와 JDK를 설치한 환경에서 휴대폰을 연결하고 `pnpm.cmd run android --device`를 실행합니다. 휴대폰에 새로 설치된 ONE DAY ONE을 열고 온보딩을 지나면 하단에 Google 테스트 배너가 표시됩니다. Android 배너 설정을 바꾼 경우 네이티브 앱을 다시 빌드합니다.
+
+기존 `android` 디렉터리가 있는 작업 복사본에서 광고 네이티브 설정을 처음 적용할 때는 `pnpm.cmd exec expo prebuild --platform android --no-install --no-clean`으로 매니페스트를 갱신한 후 빌드합니다. Android 디버그 앱은 하단에 SDK 초기화 상태나 배너 요청 오류를 표시합니다.
+
+실제 광고를 요청하는 Android 릴리스는 빌드 환경에서 `EXPO_PUBLIC_ADMOB_LIVE_ANDROID=1`을 설정합니다. 출시 전에 AdMob에 스토어 등록정보를 연결하고, 앱 인증과 광고 게재 심사를 진행하며, AdMob의 개인 정보 보호 및 메시지 설정을 확인합니다. 앱은 Google 동의 SDK에서 광고 요청 가능 상태를 확인한 다음 실제 광고를 요청합니다.

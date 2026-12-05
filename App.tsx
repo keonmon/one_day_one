@@ -12,6 +12,8 @@ import {
 import { canEditDate, canRecordChallengeToday, dayNumber, localDateKey, type Challenge, type DashboardPeriod, type DayRecord } from './src/domain/challenge';
 import { cancelChallengeReminders, getReminderPermission, openReminderPermission, scheduleDailyReminder } from './src/services/reminders';
 import type { ReminderPermission } from './src/services/reminderPermission';
+import { useAdMob } from './src/services/adMob';
+import { AdSpace } from './src/components/AdSpace';
 import { ChallengeCalendar } from './src/components/ChallengeCalendar';
 import { ChallengeDetails, CreateChallenge, type ReminderDraft } from './src/components/ChallengeForms';
 import { NavigationMenu } from './src/components/NavigationMenu';
@@ -77,6 +79,7 @@ function AppContent() {
   const navigation = useRef(false);
   const pager = useRef<PagerHandle>(null);
   const translate = useRef(new Animated.Value(0)).current;
+  const ads = useAdMob(onboarded === true && !previewOnboarding);
   const c = isDark ? dark : light;
   const detail = screen.type === 'detail' ? items.find(item => item.id === screen.id) : undefined;
   const goal = items.find(item => item.id === goalId);
@@ -508,6 +511,7 @@ function AppContent() {
                 <View style={[s.detail, { backgroundColor: c.bg, zIndex: 2 }]}>
                   <View style={styles.toolbar}><Button c={c} label="뒤로" icon="‹" onPress={() => setSettingsOpen(false)} /></View>
                   <Settings c={c} permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
+                    onAdPrivacy={ads.openPrivacyOptions}
                     onPreview={() => setPreviewOnboarding(true)} onSeed={SHOW_DEMO ? seed : undefined} />
                 </View>
               )}
@@ -519,9 +523,7 @@ function AppContent() {
               </View>
             )}
             <View style={s.footer}>
-              <View accessibilityLabel="광고 영역" style={[s.ad, { borderColor: c.line, backgroundColor: c.surface }]}>
-                <Text style={[styles.caption, { color: c.muted }]}>광고 영역</Text>
-              </View>
+              <AdSpace c={c} banner={ads.banner} diagnostic={ads.diagnostic} />
             </View>
             {menuOpen && (
               <NavigationMenu c={c} activeItems={activeItems} completedItems={completedItems} primaryId={primaryId}
@@ -593,8 +595,7 @@ const s = StyleSheet.create({
   chipHandle: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 34, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, justifyContent: 'center', padding: 18, gap: 14 },
   empty: { padding: 22, gap: 18 },
-  footer: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
-  ad: { height: 40, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  footer: { paddingTop: 6, paddingBottom: 8 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   detail: { ...StyleSheet.absoluteFill, zIndex: 1 },
   scrim: { flex: 1, justifyContent: 'center', padding: 16 },

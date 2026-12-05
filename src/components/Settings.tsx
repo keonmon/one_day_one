@@ -3,9 +3,10 @@ import { ScrollView, Text } from 'react-native';
 import type { ReminderPermission } from '../services/reminderPermission';
 import { Button, Panel, styles, type Palette } from './ui';
 
-export function Settings({ c, permission, onPermission, onPreview, onSeed }: {
+export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdPrivacy }: {
   c: Palette; permission: ReminderPermission; onPermission: () => Promise<void>;
   onPreview: () => void; onSeed?: () => Promise<void>;
+  onAdPrivacy?: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -32,6 +33,9 @@ export function Settings({ c, permission, onPermission, onPreview, onSeed }: {
             icon="⚙" disabled={busy || permission === 'checking'} onPress={() => void run(onPermission)} />
         )}
       </Panel>
+      {onAdPrivacy && <Panel c={c}>
+        <Button c={c} label="광고 개인정보 설정" disabled={busy} onPress={() => void run(onAdPrivacy)} />
+      </Panel>}
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>미리보기</Text>
         <Button c={c} label="온보딩 다시 보기" icon="▷" onPress={onPreview} />

@@ -7,8 +7,22 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "ios": { "supportsTablet": true },
-    "android": { "edgeToEdgeEnabled": true },
+    "icon": "./assets/icon-light.png",
+    "ios": {
+      "supportsTablet": true,
+      "icon": {
+        "light": "./assets/icon-light.png",
+        "dark": "./assets/icon-dark.png"
+      }
+    },
+    "android": {
+      "edgeToEdgeEnabled": true,
+      "package": "com.keonmon.onedayone",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-android-foreground.png",
+        "backgroundColor": "#FFF2E5"
+      }
+    },
     "plugins": ["expo-sqlite", "expo-notifications", "@react-native-community/datetimepicker"]
   }
 }
