@@ -8,12 +8,13 @@ const ROW_HEIGHT = 52;
 const CELL_HEIGHT = 43;
 
 export const ChallengeCalendar = memo(function ChallengeCalendar({
-  c, challenge, records, today, primary, onPrimary, onDetails, onRecord, onGoal, onTodayRecord,
+  c, challenge, records, today, primary, onPrimary, onDetails, onRecord, onGoal, onTodayRecord, onPlan,
 }: {
   c: Palette; challenge: Challenge; records: DayRecord[]; today: string; primary: boolean;
   onPrimary: (id: number) => void; onDetails: (id: number) => void; onRecord: (id: number, date: string) => void;
   onGoal: (id: number) => void;
   onTodayRecord: (id: number) => void;
+  onPlan: (id: number) => void;
 }) {
   const scroller = useRef<ScrollViewInstance>(null);
   const initial = useRef('');
@@ -70,8 +71,11 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
         <Text style={[styles.caption, { color: c.muted }]}>
           {stats.elapsed}/{challenge.targetDays}일 · 성공률 {stats.rate}% · 연속 {stats.streak}일
         </Text>
-        <View style={[s.milestone, { backgroundColor: c.surface }]}>
-          <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>✦ 최고 연속 성공 {stats.bestStreak}일</Text>
+        <View style={styles.wrap}>
+          <View style={[s.milestone, { backgroundColor: c.surface }]}>
+            <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>✦ 최고 연속 성공 {stats.bestStreak}일</Text>
+          </View>
+          {challenge.plan && !completed && <Button c={c} label="내 다짐" icon="✦" onPress={() => onPlan(challenge.id)} />}
         </View>
         {stats.elapsed === challenge.targetDays && !needsGoalDecision && (
           <View style={completed ? styles.wrap : undefined}>

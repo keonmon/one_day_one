@@ -52,9 +52,9 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
 
   return (
     <ScrollView style={s.scroll} contentContainerStyle={styles.body} stickyHeaderIndices={rows.length > 0 ? [1] : undefined}>
-      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>대시보드</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>한눈에 보기</Text>
       {rows.length > 0 && (
-        <View accessibilityLabel="대시보드 집계 기간" style={[s.periodBar, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
+        <View accessibilityLabel="한눈에 보기 집계 기간" style={[s.periodBar, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
           <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={s.periodScroller}
             contentContainerStyle={s.periodChips}>
             {([7, 30, 'all'] as const).map(value => (
@@ -137,6 +137,12 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
                 <Text style={[styles.caption, { color: c.muted }]}>
                   {challenge.status === 'completed' ? `완료 · 종료일 ${stats.goalDate}` : `진행 중 · ${stats.elapsed}/${challenge.targetDays}일 차`} · 누적 기록 {history.recorded}일
                 </Text>
+                {challenge.plan && (
+                  <View style={{ gap: 4 }}>
+                    <Text style={[styles.caption, { color: c.accent }]}>내 다짐</Text>
+                    <Text style={[styles.bodyText, { color: c.ink }]}>{challenge.plan.response}</Text>
+                  </View>
+                )}
                 {!stats.denominator && period !== 'all' && stats.periodStart > stats.goalDate && (
                   <Text style={[styles.caption, { color: c.muted }]}>선택 기간이 목표일 이후예요. ‘전체’에서 기록을 볼 수 있어요.</Text>
                 )}

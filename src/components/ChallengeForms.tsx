@@ -4,14 +4,15 @@ import {
   addChallengeReminder, deleteChallengeReminder, listChallengeReminders, setReminderEnabled,
   updateChallengeReminder, type ChallengeReminder,
 } from '../data/database';
-import { challengeStats, type Challenge, type DayRecord } from '../domain/challenge';
+import { challengeStats, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import type { OnboardingPlan } from '../content/onboarding';
 import type { ReminderPermission } from '../services/reminderPermission';
 import { cancelReminderNotification, DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds, scheduleDailyReminder } from '../services/reminders';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, Panel, styles, WarmPanel, type Palette } from './ui';
 
 export type ReminderDraft = { time: string; message: string };
-const defaultDraft = (): ReminderDraft => ({ time: '20:00', message: DEFAULT_REMINDER_MESSAGE });
+const defaultDraft = (plan?: ChallengePlan): ReminderDraft => ({ time: '20:00', message: plan?.response ?? DEFAULT_REMINDER_MESSAGE });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.';
 
 function PermissionGate({ c, permission, onSettings }: { c: Palette; permission: ReminderPermission; onSettings: () => void }) {
@@ -38,14 +39,15 @@ function Field({ c, value, onChange, label, multiline = false }: {
   );
 }
 
-export function CreateChallenge({ c, isDark, customName, onCreate, permission, onSettings }: {
+export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreate, permission, onSettings }: {
   c: Palette; isDark: boolean; customName: string;
+  onboardingPlan?: OnboardingPlan;
   onCreate: (title: string, category: string, reminders: ReminderDraft[]) => Promise<void>;
   permission: ReminderPermission; onSettings: () => void;
 }) {
-  const [title, setTitle] = useState(customName);
-  const [category, setCategory] = useState('나만의 챌린지');
-  const [reminders, setReminders] = useState([defaultDraft()]);
+  const [title, setTitle] = useState(onboardingPlan?.goal.title ?? customName);
+  const [category, setCategory] = useState(onboardingPlan?.goal.category ?? '나만의 챌린지');
+  const [reminders, setReminders] = useState(() => [defaultDraft(onboardingPlan)]);
   const [picker, setPicker] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,7 +79,7 @@ export function CreateChallenge({ c, isDark, customName, onCreate, permission, o
       <Panel c={c}>
         <Field c={c} label="챌린지 이름" value={title} onChange={setTitle} />
         <View style={styles.wrap}>
-          {['나만의 챌린지', '금연', '금주', '카페인 프리'].map(name => (
+          {(['나만의 챌린지', '금연', '금주', '카페인 프리'] as const).map(name => (
             <Button key={name} c={c} label={name} tone={category === name ? 'primary' : 'quiet'} onPress={() => {
               setCategory(name);
               setTitle(name === '나만의 챌린지' ? customName : name);
@@ -85,6 +87,10 @@ export function CreateChallenge({ c, isDark, customName, onCreate, permission, o
           ))}
         </View>
       </Panel>
+      {onboardingPlan && <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>이 챌린지의 다짐</Text>
+        <Text style={[styles.bodyText, { color: c.muted }]}>{onboardingPlan.response}</Text>
+      </Panel>}
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>매일 알림</Text>
         {permission !== 'granted' ? <PermissionGate c={c} permission={permission} onSettings={onSettings} /> : <>
@@ -111,7 +117,7 @@ export function CreateChallenge({ c, isDark, customName, onCreate, permission, o
         <ReminderTimePicker visible initialTime={reminders[picker]?.time ?? '20:00'} isDark={isDark}
           onCancel={() => setPicker(null)} onConfirm={time => {
             if (!time) return;
-            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultDraft(), time }]);
+            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultDraft(onboardingPlan), time }]);
             else update(picker, { time });
             setPicker(null);
           }} />
@@ -278,7 +284,7 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
               <Button c={c} label="저장" tone="primary" style={s.flex} disabled={busy} onPress={saveDraft} />
             </View>
           </View>
-        ) : <Button c={c} label="알림 추가" icon="+" disabled={busy} onPress={() => setDraft(defaultDraft())} />)}
+        ) : <Button c={c} label="알림 추가" icon="+" disabled={busy} onPress={() => setDraft(defaultDraft(challenge.plan))} />)}
         {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.muted }]}>{notice}</Text>}
       </Panel>
       {stats.elapsed >= challenge.targetDays && (

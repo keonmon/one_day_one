@@ -45,7 +45,7 @@ export function NavigationMenu({ c, activeItems, completedItems, primaryId, sele
             <Button c={c} label="" icon="×" accessibilityLabel="닫기" onPress={onClose} />
           </View>
           <View style={s.content}>
-            <MenuItem c={c} label="대시보드" icon="◫" selected={dashboardSelected} onPress={onDashboard} />
+            <MenuItem c={c} label="한눈에 보기" icon="◫" selected={dashboardSelected} onPress={onDashboard} />
             <MenuItem c={c} label="설정" icon="⚙" selected={settingsSelected} onPress={onSettings} />
             <View style={[s.group, { borderTopColor: c.line }]}>
               <View style={[styles.row, s.groupHeader]}>

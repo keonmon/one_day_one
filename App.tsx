@@ -18,6 +18,7 @@ import { ChallengeCalendar } from './src/components/ChallengeCalendar';
 import { ChallengeDetails, CreateChallenge, type ReminderDraft } from './src/components/ChallengeForms';
 import { NavigationMenu } from './src/components/NavigationMenu';
 import { Onboarding } from './src/components/Onboarding';
+import type { OnboardingPlan } from './src/content/onboarding';
 import { OverviewDashboard, type DashboardStatus } from './src/components/OverviewDashboard';
 import { Pager, type PagerHandle } from './src/components/Pager';
 import { canReorderChallenges, ReorderableChallenges } from './src/components/ReorderableChallenges';
@@ -48,7 +49,8 @@ export default function App() {
 function AppContent() {
   const [screen, setScreen] = useState<Screen>(CALENDAR);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [collapsedMenuSections, setCollapsedMenuSections] = useState({ active: false, completed: false });
+  const [collapsedMenuSections, setCollapsedMenuSections] = useState({ active: false, completed: true });
+  const [createPlan, setCreatePlan] = useState<OnboardingPlan>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewOnboarding, setPreviewOnboarding] = useState(false);
   const [permission, setPermission] = useState<ReminderPermission>('checking');
@@ -71,6 +73,7 @@ function AppContent() {
   const [today, setToday] = useState(localDateKey);
   const [notice, setNotice] = useState('');
   const [record, setRecord] = useState<{ id: number; date: string; todayOnly?: boolean } | null>(null);
+  const [pledge, setPledge] = useState<{ id: number; outcome?: DayRecord['outcome'] } | null>(null);
   const [recordBusy, setRecordBusy] = useState(false);
   const orderLock = useRef(false);
   const goalLock = useRef(false);
@@ -83,6 +86,7 @@ function AppContent() {
   const c = isDark ? dark : light;
   const detail = screen.type === 'detail' ? items.find(item => item.id === screen.id) : undefined;
   const goal = items.find(item => item.id === goalId);
+  const pledgePlan = items.find(item => item.id === pledge?.id)?.plan;
   const fromDashboard = screen.type === 'detail' && screen.fromDashboard;
   const activeItems = useMemo(() => items.filter(item => item.status === 'active'), [items]);
   const completedItems = useMemo(() => items.filter(item => item.status === 'completed'), [items]);
@@ -194,6 +198,7 @@ function AppContent() {
     setScreen({ type: 'detail', id, fromDashboard });
   }, [translate]);
   const openCreate = () => {
+    setCreatePlan(undefined);
     translate.setValue(0);
     setSettingsOpen(false);
     setDashboardCalendar(false);
@@ -265,6 +270,7 @@ function AppContent() {
   const openRecord = useCallback((id: number, date: string) => {
     if (canEditDate(date)) setRecord({ id, date });
   }, []);
+  const openPlan = useCallback((id: number) => setPledge({ id }), []);
   const openTodayRecord = useCallback((id: number) => {
     const date = localDateKey();
     setToday(date);
@@ -297,11 +303,15 @@ function AppContent() {
     }
     recordLock.current = true;
     setRecordBusy(true);
+    const firstTodayRecord = record.date === now && !records[record.id]?.some(day => day.date === now);
     try {
       await saveRecord(record.id, record.date, outcome);
       const updated = await listRecords(record.id);
       setRecords(data => ({ ...data, [record.id]: updated }));
       setRecord(null);
+      if (firstTodayRecord && items.some(item => item.id === record.id && item.plan)) {
+        setPledge({ id: record.id, outcome });
+      }
     } catch {
       setRecord(null);
       setNotice('기록을 저장하지 못했어요.');
@@ -312,7 +322,8 @@ function AppContent() {
     if (items.some(item => item.title.trim().toLowerCase() === title.toLowerCase())) {
       throw new Error('이미 사용 중인 챌린지 이름이에요.');
     }
-    const id = await createChallenge(title, category, localDateKey(), drafts);
+    const plan = createPlan && { reason: createPlan.reason, response: createPlan.response };
+    const id = await createChallenge(title, category, localDateKey(), drafts, plan);
     await load(id);
     setScreen(CALENDAR);
     if (Platform.OS === 'web' || drafts.length === 0) return;
@@ -387,9 +398,15 @@ function AppContent() {
               : <ActivityIndicator color={c.accent} />}
           </View>
         ) : !onboarded || previewOnboarding ? (
-          width > 0 && <Onboarding c={c} width={width} preview={previewOnboarding} onFinish={async () => {
-            if (previewOnboarding) { setPreviewOnboarding(false); return; }
-            await setOnboardingComplete();
+          width > 0 && <Onboarding c={c} width={width} preview={previewOnboarding} onFinish={async plan => {
+            if (previewOnboarding) {
+              setPreviewOnboarding(false);
+              if (!plan) return;
+            } else await setOnboardingComplete();
+            if (plan) {
+              openCreate();
+              setCreatePlan(plan);
+            }
             setOnboarded(true);
           }} />
         ) : (
@@ -406,7 +423,7 @@ function AppContent() {
                 aria-hidden={screen.type !== 'calendar' || settingsOpen}
                 accessibilityElementsHidden={screen.type !== 'calendar' || settingsOpen} importantForAccessibility={screen.type === 'calendar' && !settingsOpen ? 'auto' : 'no-hide-descendants'}>
                 {dashboardCalendar && <View style={s.calendarBack}>
-                  <Button c={c} label="대시보드로" icon="‹" style={s.calendarBackButton} onPress={goBack} />
+                  <Button c={c} label="한눈에 보기로" icon="‹" style={s.calendarBackButton} onPress={goBack} />
                 </View>}
                 <View accessibilityRole="tablist" accessibilityLabel="챌린지 상태" style={[s.calendarTabs, { backgroundColor: c.soft, borderColor: c.line }]}>
                   {CALENDAR_TABS.map(({ status, label }) => {
@@ -455,7 +472,7 @@ function AppContent() {
                       {calendarItems.map(item => (
                         <ChallengeCalendar key={item.id} c={c} challenge={item} records={records[item.id] ?? EMPTY_RECORDS}
                           today={today} primary={item.id === primaryId} onPrimary={makePrimary} onDetails={openDetails} onRecord={openRecord}
-                          onGoal={openGoal} onTodayRecord={openTodayRecord} />
+                          onGoal={openGoal} onTodayRecord={openTodayRecord} onPlan={openPlan} />
                       ))}
                     </Pager>}
                   </>
@@ -496,10 +513,10 @@ function AppContent() {
                   pointerEvents={settingsOpen ? 'none' : 'auto'} accessibilityElementsHidden={settingsOpen}
                   importantForAccessibility={settingsOpen ? 'no-hide-descendants' : 'auto'} {...closeGesture.panHandlers}>
                   <View style={styles.toolbar}>
-                    <Button c={c} icon="‹" label={fromDashboard ? '대시보드' : '캘린더'} onPress={goBack} />
+                    <Button c={c} icon="‹" label={fromDashboard ? '한눈에 보기' : '캘린더'} onPress={goBack} />
                     {screen.type === 'detail' && <Text style={[s.brand, { color: c.muted }]}>챌린지 상세</Text>}
                   </View>
-                  {screen.type === 'create' && <CreateChallenge c={c} isDark={isDark} customName={`챌린지${nameNumber}`} onCreate={create}
+                  {screen.type === 'create' && <CreateChallenge c={c} isDark={isDark} customName={`챌린지${nameNumber}`} onboardingPlan={createPlan} onCreate={create}
                     permission={permission} onSettings={openSettings} />}
                   {detail && <ChallengeDetails key={detail.id} c={c} isDark={isDark} challenge={detail}
                     today={today} records={records[detail.id] ?? EMPTY_RECORDS} primary={detail.id === primaryId}
@@ -555,11 +572,15 @@ function AppContent() {
             )}
           </>
         )}
-        {record && (
-          <Modal visible transparent animationType="fade" onRequestClose={() => { if (!recordBusy) setRecord(null); }}>
+        {(record || (pledge && pledgePlan)) && (
+          <Modal visible transparent animationType="fade" onRequestClose={() => {
+            if (!recordBusy) { setRecord(null); setPledge(null); }
+          }}>
             <View style={[s.scrim, { backgroundColor: c.overlay }]}>
-              <Pressable accessibilityLabel="기록 창 닫기" onPress={() => !recordBusy && setRecord(null)} style={StyleSheet.absoluteFill} />
-              <Panel c={c} style={s.record}>
+              <Pressable accessibilityLabel={record ? '기록 창 닫기' : '다짐 창 닫기'} onPress={() => {
+                if (!recordBusy) { setRecord(null); setPledge(null); }
+              }} style={StyleSheet.absoluteFill} />
+              {record ? <Panel c={c} style={s.record}>
                 <Text style={[styles.section, { color: c.ink }]}>{record.date === today ? '오늘의 기록' : record.date}</Text>
                 <Text style={[styles.caption, { color: c.muted }]}>{items.find(item => item.id === record.id)?.title}</Text>
                 <Text style={[styles.bodyText, { color: c.ink }]}>어떤 하루였나요?</Text>
@@ -568,7 +589,17 @@ function AppContent() {
                   <Button c={c} label="어려웠어요" accessibilityLabel="어려웠어요, 실패 기록" icon="·" style={{ flex: 1 }} disabled={recordBusy} onPress={() => storeRecord('failure')} />
                 </View>
                 <Button c={c} label="나중에 기록" disabled={recordBusy} onPress={() => setRecord(null)} />
-              </Panel>
+              </Panel> : pledge && pledgePlan && <WarmPanel c={c} style={s.record}>
+                <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
+                  {pledge.outcome === 'success' ? '오늘의 한 걸음을 남겼어요' : pledge.outcome === 'failure' ? '어려웠던 하루도 남겼어요' : '내 다짐'}
+                </Text>
+                <Text style={[styles.caption, { color: c.muted }]}>
+                  {pledge.outcome === 'success' ? '다음에도 이 계획을 꺼내 봐요.'
+                    : pledge.outcome === 'failure' ? '내일, 같은 순간에 다시 한 번 해봐요.' : pledgePlan.reason}
+                </Text>
+                <Text style={[styles.bodyText, { color: c.ink }]}>{pledgePlan.response}</Text>
+                <Button c={c} label="닫기" tone="primary" onPress={() => setPledge(null)} />
+              </WarmPanel>}
             </View>
           </Modal>
         )}

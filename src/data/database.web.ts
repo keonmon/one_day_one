@@ -1,4 +1,4 @@
-import type { Challenge, DayRecord } from '../domain/challenge';
+import type { Challenge, ChallengePlan, DayRecord } from '../domain/challenge';
 import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
 import { demoChallenges, uniqueDemoTitle } from './demoChallenges';
 
@@ -104,7 +104,7 @@ export async function listChallengeReminders(challengeId: number): Promise<Chall
     .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
 }
 
-export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[]) {
+export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[], plan?: ChallengePlan) {
   const data = store();
   const normalized = title.trim();
   if (data.challenges.some(challenge => challenge.title.trim().toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
@@ -121,6 +121,7 @@ export async function createChallenge(title: string, category: string, startDate
     status: 'active',
     reminderEnabled: reminders.length > 0,
     reminderTime: reminders[0]?.time ?? '20:00',
+    plan,
   });
   for (const { time, message } of reminders) {
     data.reminders.push({

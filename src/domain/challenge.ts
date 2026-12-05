@@ -1,4 +1,5 @@
-export type Challenge = { id:number; title:string; category:string; startDate:string; targetDays:30|60|90; status:'active'|'completed'; reminderEnabled:boolean; reminderTime:string };
+export type ChallengePlan = { reason: string; response: string };
+export type Challenge = { id:number; title:string; category:string; startDate:string; targetDays:30|60|90; status:'active'|'completed'; reminderEnabled:boolean; reminderTime:string; plan?: ChallengePlan };
 export type DashboardPeriod = 7 | 30 | 'all';
 export type DayRecord = { date:string; outcome:'success'|'failure' };
 export type DayState = 'success'|'failure'|'unrecorded'|'pending'|'future';
