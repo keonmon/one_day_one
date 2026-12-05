@@ -7,9 +7,9 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   completeChallenge, createChallenge, deleteChallenge, getChallengeOrder, getOnboardingComplete, getPrimaryChallengeId, listAllRecords,
   listChallengeReminders, listChallenges, listRecords, saveRecord, seedDemoData,
-  setChallengeOrder, setOnboardingComplete, setPrimaryChallengeId, setTarget,
+  setChallengeOrder, setChallengePlan, setOnboardingComplete, setPrimaryChallengeId, setTarget,
 } from './src/data/database';
-import { canEditDate, canRecordChallengeToday, dayNumber, localDateKey, type Challenge, type DashboardPeriod, type DayRecord } from './src/domain/challenge';
+import { canEditDate, canRecordChallengeToday, dayNumber, localDateKey, type Challenge, type ChallengePlan, type DashboardPeriod, type DayRecord } from './src/domain/challenge';
 import { cancelChallengeReminders, getReminderPermission, openReminderPermission, scheduleDailyReminder } from './src/services/reminders';
 import type { ReminderPermission } from './src/services/reminderPermission';
 import { useAdMob } from './src/services/adMob';
@@ -87,6 +87,8 @@ function AppContent() {
   const detail = screen.type === 'detail' ? items.find(item => item.id === screen.id) : undefined;
   const goal = items.find(item => item.id === goalId);
   const pledgePlan = items.find(item => item.id === pledge?.id)?.plan;
+  const pledgeCaption = pledge?.outcome === 'success' ? '다음에도 이 계획을 꺼내 봐요.'
+    : pledge?.outcome === 'failure' ? '내일, 같은 순간에 다시 한 번 해봐요.' : pledgePlan?.reason;
   const fromDashboard = screen.type === 'detail' && screen.fromDashboard;
   const activeItems = useMemo(() => items.filter(item => item.status === 'active'), [items]);
   const completedItems = useMemo(() => items.filter(item => item.status === 'completed'), [items]);
@@ -318,11 +320,10 @@ function AppContent() {
     } finally { recordLock.current = false; setRecordBusy(false); }
   }
 
-  async function create(title: string, category: string, drafts: ReminderDraft[]) {
+  async function create(title: string, category: string, drafts: ReminderDraft[], plan?: ChallengePlan) {
     if (items.some(item => item.title.trim().toLowerCase() === title.toLowerCase())) {
       throw new Error('이미 사용 중인 챌린지 이름이에요.');
     }
-    const plan = createPlan && { reason: createPlan.reason, response: createPlan.response };
     const id = await createChallenge(title, category, localDateKey(), drafts, plan);
     await load(id);
     setScreen(CALENDAR);
@@ -336,6 +337,10 @@ function AppContent() {
         }
       }
     } catch { setNotice('챌린지는 저장됐지만 기기 알림을 예약하지 못했어요.'); }
+  }
+  async function updatePlan(id: number, plan?: ChallengePlan) {
+    await setChallengePlan(id, plan);
+    setItems(current => current.map(item => item.id === id ? { ...item, plan } : item));
   }
   async function remove(challenge: Challenge) {
     await cancelChallengeReminders(challenge.id, challenge.title);
@@ -520,7 +525,7 @@ function AppContent() {
                     permission={permission} onSettings={openSettings} />}
                   {detail && <ChallengeDetails key={detail.id} c={c} isDark={isDark} challenge={detail}
                     today={today} records={records[detail.id] ?? EMPTY_RECORDS} primary={detail.id === primaryId}
-                    onPrimary={() => void makePrimary(detail.id)} onGoal={() => openGoal(detail.id)} onDelete={() => remove(detail)}
+                    onPrimary={() => void makePrimary(detail.id)} onGoal={() => openGoal(detail.id)} onDelete={() => remove(detail)} onPlanChange={updatePlan}
                     permission={permission} onSettings={openSettings} />}
                 </Animated.View>
               )}
@@ -593,10 +598,7 @@ function AppContent() {
                 <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
                   {pledge.outcome === 'success' ? '오늘의 한 걸음을 남겼어요' : pledge.outcome === 'failure' ? '어려웠던 하루도 남겼어요' : '내 다짐'}
                 </Text>
-                <Text style={[styles.caption, { color: c.muted }]}>
-                  {pledge.outcome === 'success' ? '다음에도 이 계획을 꺼내 봐요.'
-                    : pledge.outcome === 'failure' ? '내일, 같은 순간에 다시 한 번 해봐요.' : pledgePlan.reason}
-                </Text>
+                {!!pledgeCaption && <Text style={[styles.caption, { color: c.muted }]}>{pledgeCaption}</Text>}
                 <Text style={[styles.bodyText, { color: c.ink }]}>{pledgePlan.response}</Text>
                 <Button c={c} label="닫기" tone="primary" onPress={() => setPledge(null)} />
               </WarmPanel>}

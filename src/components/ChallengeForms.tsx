@@ -5,6 +5,7 @@ import {
   updateChallengeReminder, type ChallengeReminder,
 } from '../data/database';
 import { challengeStats, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import { PLAN_ACTIONS, PLAN_REASONS, PLAN_SITUATIONS, planChoices, planResponse } from '../content/challengePlans';
 import type { OnboardingPlan } from '../content/onboarding';
 import type { ReminderPermission } from '../services/reminderPermission';
 import { cancelReminderNotification, DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds, scheduleDailyReminder } from '../services/reminders';
@@ -14,6 +15,12 @@ import { Button, Panel, styles, WarmPanel, type Palette } from './ui';
 export type ReminderDraft = { time: string; message: string };
 const defaultDraft = (plan?: ChallengePlan): ReminderDraft => ({ time: '20:00', message: plan?.response ?? DEFAULT_REMINDER_MESSAGE });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.';
+const EMPTY_PLAN: ChallengePlan = { reason: '', response: '' };
+
+function normalizePlan(plan?: ChallengePlan) {
+  const response = plan?.response.trim();
+  return response ? { response, reason: plan?.reason.trim() ?? '' } : undefined;
+}
 
 function PermissionGate({ c, permission, onSettings }: { c: Palette; permission: ReminderPermission; onSettings: () => void }) {
   return (
@@ -26,27 +33,81 @@ function PermissionGate({ c, permission, onSettings }: { c: Palette; permission:
     </>
   );
 }
-function Field({ c, value, onChange, label, multiline = false }: {
-  c: Palette; value: string; onChange: (value: string) => void; label: string; multiline?: boolean;
+function Field({ c, value, onChange, label, multiline = false, placeholder }: {
+  c: Palette; value: string; onChange: (value: string) => void; label: string; multiline?: boolean; placeholder?: string;
 }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={[styles.caption, { color: c.muted }]}>{label}</Text>
       <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} multiline={multiline}
+        placeholder={placeholder} placeholderTextColor={c.muted}
         maxLength={multiline ? 180 : 60}
         style={[styles.input, { color: c.ink, backgroundColor: c.bg, borderColor: c.line }, multiline && s.multiline]} />
     </View>
   );
 }
 
+function PlanFields({ c, plan, onChange }: { c: Palette; plan: ChallengePlan; onChange: (plan: ChallengePlan) => void }) {
+  const [choices, setChoices] = useState(() => planChoices(plan.response));
+  const [showText, setShowText] = useState(false);
+
+  function choose(next: typeof choices) {
+    setChoices(next);
+    const response = planResponse(next.situation, next.action);
+    if (response) onChange({ ...plan, response });
+  }
+
+  return <>
+    <Text style={[styles.caption, { color: c.muted }]}>언제 마음이 흔들리나요?</Text>
+    <View style={styles.wrap}>
+      {PLAN_SITUATIONS.map((option, i) => <Button key={option.label} c={c} label={option.label}
+        selected={choices.situation === i} tone={choices.situation === i ? 'primary' : 'quiet'}
+        onPress={() => choose({ ...choices, situation: i })} />)}
+    </View>
+    <Text style={[styles.caption, { color: c.muted }]}>그때 무엇을 해볼까요?</Text>
+    <View style={styles.wrap}>
+      {PLAN_ACTIONS.map((option, i) => <Button key={option.label} c={c} label={option.label}
+        selected={choices.action === i} tone={choices.action === i ? 'primary' : 'quiet'}
+        onPress={() => choose({ ...choices, action: i })} />)}
+    </View>
+    {!showText && !!plan.response && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink }]}>
+      {plan.response}
+    </Text>}
+    <Text style={[styles.caption, { color: c.muted }]}>시작한 이유 (선택)</Text>
+    <View style={styles.wrap}>
+      {PLAN_REASONS.map(reason => <Button key={reason} c={c} label={reason}
+        selected={plan.reason === reason} tone={plan.reason === reason ? 'primary' : 'quiet'}
+        onPress={() => onChange({ ...plan, reason })} />)}
+      <Button c={c} label="이유 선택 안 함" selected={!plan.reason} tone={plan.reason ? 'quiet' : 'primary'}
+        onPress={() => onChange({ ...plan, reason: '' })} />
+    </View>
+    {!showText && !!plan.reason && !PLAN_REASONS.some(reason => reason === plan.reason) && (
+      <Text style={[styles.bodyText, { color: c.muted }]}>{plan.reason}</Text>
+    )}
+    <Button c={c} label={showText ? '문장 입력 닫기' : '직접 쓰기'} onPress={() => setShowText(value => !value)} />
+    {showText && <>
+      <Field c={c} label="다짐 문장" multiline value={plan.response}
+        placeholder="점심을 먹고 생각이 나면, 물 한 잔을 마셔볼게요."
+        onChange={response => {
+          setChoices(planChoices(response));
+          onChange({ ...plan, response });
+        }} />
+      <Field c={c} label="시작한 이유 (선택)" multiline value={plan.reason}
+        placeholder="나와 한 약속을 지켜보고 싶어요."
+        onChange={reason => onChange({ ...plan, reason })} />
+    </>}
+  </>;
+}
+
 export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreate, permission, onSettings }: {
   c: Palette; isDark: boolean; customName: string;
   onboardingPlan?: OnboardingPlan;
-  onCreate: (title: string, category: string, reminders: ReminderDraft[]) => Promise<void>;
+  onCreate: (title: string, category: string, reminders: ReminderDraft[], plan?: ChallengePlan) => Promise<void>;
   permission: ReminderPermission; onSettings: () => void;
 }) {
   const [title, setTitle] = useState(onboardingPlan?.goal.title ?? customName);
   const [category, setCategory] = useState(onboardingPlan?.goal.category ?? '나만의 챌린지');
+  const [plan, setPlan] = useState<ChallengePlan | undefined>(onboardingPlan);
   const [reminders, setReminders] = useState(() => [defaultDraft(onboardingPlan)]);
   const [picker, setPicker] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -55,6 +116,13 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
 
   const update = (index: number, patch: Partial<ReminderDraft>) =>
     setReminders(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+
+  function changePlan(next?: ChallengePlan) {
+    const before = defaultDraft(normalizePlan(plan)).message;
+    const after = defaultDraft(normalizePlan(next)).message;
+    setPlan(next);
+    if (before !== after) setReminders(rows => rows.map(row => row.message === before ? { ...row, message: after } : row));
+  }
 
   async function submit() {
     if (saving.current) return;
@@ -65,7 +133,7 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
     saving.current = true;
     setBusy(true);
     setError('');
-    try { await onCreate(title.trim(), category, drafts); }
+    try { await onCreate(title.trim(), category, drafts, normalizePlan(plan)); }
     catch (cause) { setError(errorText(cause)); }
     finally { saving.current = false; setBusy(false); }
   }
@@ -87,10 +155,13 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
           ))}
         </View>
       </Panel>
-      {onboardingPlan && <Panel c={c}>
-        <Text style={[styles.section, { color: c.ink }]}>이 챌린지의 다짐</Text>
-        <Text style={[styles.bodyText, { color: c.muted }]}>{onboardingPlan.response}</Text>
-      </Panel>}
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>내 다짐 (선택)</Text>
+        {plan ? <>
+          <PlanFields c={c} plan={plan} onChange={changePlan} />
+          <Button c={c} label="다짐 빼기" disabled={busy} onPress={() => changePlan(undefined)} />
+        </> : <Button c={c} label="다짐 추가" icon="＋" disabled={busy} onPress={() => changePlan(EMPTY_PLAN)} />}
+      </Panel>
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>매일 알림</Text>
         {permission !== 'granted' ? <PermissionGate c={c} permission={permission} onSettings={onSettings} /> : <>
@@ -117,7 +188,7 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
         <ReminderTimePicker visible initialTime={reminders[picker]?.time ?? '20:00'} isDark={isDark}
           onCancel={() => setPicker(null)} onConfirm={time => {
             if (!time) return;
-            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultDraft(onboardingPlan), time }]);
+            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultDraft(normalizePlan(plan)), time }]);
             else update(picker, { time });
             setPicker(null);
           }} />
@@ -126,13 +197,15 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
   );
 }
 
-export function ChallengeDetails({ c, isDark, challenge, records, today, primary, onPrimary, onGoal, onDelete, permission, onSettings }: {
+export function ChallengeDetails({ c, isDark, challenge, records, today, primary, onPrimary, onGoal, onDelete, onPlanChange, permission, onSettings }: {
   c: Palette; isDark: boolean; challenge: Challenge; records: DayRecord[]; today: string; primary: boolean;
   onPrimary: () => void; onGoal: () => void; onDelete: () => Promise<void>;
+  onPlanChange: (id: number, plan?: ChallengePlan) => Promise<void>;
   permission: ReminderPermission; onSettings: () => void;
 }) {
   const [reminders, setReminders] = useState<ChallengeReminder[]>([]);
   const [draft, setDraft] = useState<(ReminderDraft & { id?: number }) | null>(null);
+  const [planDraft, setPlanDraft] = useState<ChallengePlan | null>(null);
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -233,6 +306,26 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
       {challenge.status === 'active' && (
         <Text style={[styles.caption, { color: c.muted }]}>{stats.elapsed}일 차 · 목표일 {stats.goalDate}</Text>
       )}
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>내 다짐</Text>
+        {planDraft ? <>
+          <PlanFields c={c} plan={planDraft} onChange={setPlanDraft} />
+          <View style={styles.wrap}>
+            <Button c={c} label="취소" disabled={busy} onPress={() => setPlanDraft(null)} />
+            <Button c={c} label="다짐 저장" tone="primary" disabled={busy || !planDraft.response.trim()} onPress={() => void run(async () => {
+              await onPlanChange(challenge.id, normalizePlan(planDraft));
+              setPlanDraft(null);
+            })} />
+          </View>
+        </> : <>
+          {challenge.plan && <Text style={[styles.bodyText, { color: c.muted }]}>{challenge.plan.response}</Text>}
+          <View style={styles.wrap}>
+            <Button c={c} label={challenge.plan ? '다짐 수정' : '다짐 추가'} disabled={busy}
+              onPress={() => setPlanDraft(challenge.plan ?? EMPTY_PLAN)} />
+            {challenge.plan && <Button c={c} label="다짐 지우기" disabled={busy} onPress={() => void run(() => onPlanChange(challenge.id))} />}
+          </View>
+        </>}
+      </Panel>
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>챌린지 알림</Text>
         {permission !== 'granted' && <PermissionGate c={c} permission={permission} onSettings={onSettings} />}

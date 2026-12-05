@@ -89,7 +89,7 @@ export async function listChallenges(): Promise<Challenge[]> {
     FROM challenges c LEFT JOIN challenge_plans p ON p.challenge_id=c.id ORDER BY c.id
   `);
   return rows.map(({ reason, response, ...row }) => ({
-    ...row, reminderEnabled: Boolean(row.reminderEnabled), plan: reason && response ? { reason, response } : undefined,
+    ...row, reminderEnabled: Boolean(row.reminderEnabled), plan: response ? { reason: reason ?? '', response } : undefined,
   }));
 }
 export async function listChallengeReminders(challengeId: number): Promise<ChallengeReminder[]> {
@@ -110,6 +110,15 @@ export async function createChallenge(title: string, category: string, startDate
     for (const { time, message } of reminders) await db.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,1)', id, time, message.trim());
   });
   return id;
+}
+export async function setChallengePlan(id: number, plan?: ChallengePlan) {
+  const db = await database();
+  if (plan) {
+    await db.runAsync(`
+      INSERT INTO challenge_plans(challenge_id,reason,response) SELECT id,?,? FROM challenges WHERE id=?
+      ON CONFLICT(challenge_id) DO UPDATE SET reason=excluded.reason,response=excluded.response
+    `, plan.reason, plan.response, id);
+  } else await db.runAsync('DELETE FROM challenge_plans WHERE challenge_id=?', id);
 }
 export async function addChallengeReminder(challengeId: number, time: string, message: string) {
   const db = await database();

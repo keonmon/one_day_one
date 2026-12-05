@@ -136,6 +136,13 @@ export async function createChallenge(title: string, category: string, startDate
   return id;
 }
 
+export async function setChallengePlan(id: number, plan?: ChallengePlan) {
+  const challenge = store().challenges.find(item => item.id === id);
+  if (!challenge) return;
+  challenge.plan = plan;
+  persist();
+}
+
 export async function addChallengeReminder(challengeId: number, time: string, message: string) {
   const data = store();
   data.reminders.push({ id: data.nextReminderId++, challengeId, time, message: message.trim(), enabled: true });

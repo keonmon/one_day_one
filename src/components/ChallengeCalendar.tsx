@@ -21,6 +21,7 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
   const [height, setHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const [showGoalJump, setShowGoalJump] = useState(false);
+  const [actionHeight, setActionHeight] = useState(0);
   const goalEntrance = useRef(new Animated.Value(0)).current;
   const scrollOffset = useRef(0);
   const stats = React.useMemo(() => challengeStats(challenge, records, today), [challenge, records, today]);
@@ -75,7 +76,6 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
           <View style={[s.milestone, { backgroundColor: c.surface }]}>
             <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>✦ 최고 연속 성공 {stats.bestStreak}일</Text>
           </View>
-          {challenge.plan && !completed && <Button c={c} label="내 다짐" icon="✦" onPress={() => onPlan(challenge.id)} />}
         </View>
         {stats.elapsed === challenge.targetDays && !needsGoalDecision && (
           <View style={completed ? styles.wrap : undefined}>
@@ -91,7 +91,7 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
       <View style={s.days}>
       <ScrollView
         ref={scroller} nestedScrollEnabled removeClippedSubviews={false}
-        style={s.days} contentContainerStyle={[s.grid, (needsTodayRecord || needsGoalDecision) && s.gridWithAction]}
+        style={s.days} contentContainerStyle={[s.grid, { paddingBottom: 10 + actionHeight }]}
         onLayout={event => setHeight(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, size) => setContentHeight(size)}
         scrollEventThrottle={32}
@@ -121,7 +121,10 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
           ) : <View key={date} accessible accessibilityLabel={dayLabel} style={s.day}>{circle}</View>;
         })}
       </ScrollView>
-        <View pointerEvents="box-none" style={s.actions}>
+        <View pointerEvents="box-none" style={s.actions} onLayout={event => setActionHeight(event.nativeEvent.layout.height)}>
+          {challenge.plan && <Button c={c} label="내 다짐" icon="✦"
+            style={[s.floatButton, s.planButton, { backgroundColor: c.surface, borderColor: c.accent }]}
+            onPress={() => onPlan(challenge.id)} />}
           {showGoalJump && (
             <Animated.View style={{
               opacity: goalEntrance.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
@@ -155,12 +158,12 @@ const s = StyleSheet.create({
   milestone: { alignSelf: 'flex-start', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
   days: { flex: 1, minHeight: 0 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: GRID_TOP, paddingBottom: 10 },
-  gridWithAction: { paddingBottom: 58 },
   day: { width: '20%', height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   cell: { width: '78%', maxWidth: 62, minHeight: CELL_HEIGHT, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   actions: { position: 'absolute', bottom: 6, right: 4, left: 4, flexDirection: 'row', flexWrap: 'wrap',
     gap: 7, justifyContent: 'flex-end', alignItems: 'flex-end' },
   floatButton: { borderWidth: 1, borderRadius: 22, boxShadow: '0px 3px 9px rgba(30,17,19,0.18)', elevation: 3 },
+  planButton: { marginRight: 'auto' },
   number: { fontSize: 18, fontVariant: ['tabular-nums'], fontWeight: '800' },
   legend: { textAlign: 'center', paddingBottom: 4 },
 });

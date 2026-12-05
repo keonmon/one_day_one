@@ -1,4 +1,5 @@
 import type { ChallengePlan } from '../domain/challenge';
+import { PLAN_ACTIONS, PLAN_REASONS, PLAN_SITUATIONS, planResponse } from './challengePlans';
 
 export type OnboardingGoal = {
   category: '금연' | '금주' | '카페인 프리' | '나만의 챌린지';
@@ -23,38 +24,24 @@ export const ONBOARDING_QUESTIONS = [
   {
     title: '그 변화가 내게\n왜 중요할까요?',
     description: '마음이 흔들리는 날에도 돌아올 수 있는 이유를 하나 골라보세요.',
-    options: ['몸이 좀 더 가벼웠으면 해요', '내 시간과 에너지를 되찾고 싶어요', '나와 한 약속을 지켜보고 싶어요', '일단 한번 해보고 싶어요'],
+    options: PLAN_REASONS,
   },
   {
     title: '어떤 순간에\n가장 흔들릴 것 같아요?',
     description: '습관이 다시 올라오는 순간을 떠올리면 그때 해볼 행동을 미리 정할 수 있어요.',
-    options: ['식사를 마친 직후', '일이나 공부에 지쳤을 때', '평소 하던 시간이 됐을 때', '아직 잘 모르겠어요'],
+    options: PLAN_SITUATIONS.map(option => option.label),
   },
   {
     title: '그 순간, 무엇을\n해볼 수 있을까요?',
     description: '준비 없이도 바로 해볼 수 있는 작은 행동을 골라보세요.',
-    options: ['물 한 잔 마시기', '잠깐 자리에서 일어나기', '5분 뒤에 다시 생각하기', '시작하려던 이유를 떠올리기'],
+    options: PLAN_ACTIONS.map(option => option.label),
   },
 ] as const;
-
-const situations = [
-  '식사를 마치면',
-  '일이나 공부에 지치면',
-  '평소 하던 시간이 되면',
-  '흔들리는 순간이 찾아오면',
-];
-const actions = [
-  '물 한 잔을 마셔볼게요.',
-  '잠깐 자리에서 일어나볼게요.',
-  '5분 뒤에 다시 생각해 볼게요.',
-  '시작하려던 이유를 떠올려볼게요.',
-];
 
 export function buildOnboardingPlan(answers: Record<number, number>): OnboardingPlan | null {
   const goal = ONBOARDING_GOALS[answers[0]];
   const reason = ONBOARDING_QUESTIONS[1].options[answers[1]];
-  const situation = situations[answers[2]];
-  const action = actions[answers[3]];
-  if (!goal || !reason || !situation || !action) return null;
-  return { goal, reason, response: `${situation} ${action}` };
+  const response = planResponse(answers[2], answers[3]);
+  if (!goal || !reason || !response) return null;
+  return { goal, reason, response };
 }
