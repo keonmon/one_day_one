@@ -20,6 +20,11 @@ runs:
       distribution: temurin
       java-version: '17'
 
+  - name: Set up Android command-line tools
+    uses: android-actions/setup-android@v4
+    with:
+      log-accepted-android-sdk-licenses: 'false'
+
   - name: Install Android SDK components
     shell: bash
     run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
