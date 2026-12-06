@@ -345,21 +345,19 @@ function AppContent() {
     try {
       await saveRecord(record.id, record.date, outcome);
       setRecords(current => ({ ...current, [record.id]: applyRecordOutcome(current[record.id] ?? [], record.date, outcome) }));
-      if (recordOutcome) {
+      if (outcome === null) {
         setSavedFeedback(current => current?.challengeId === record.id && current.date === record.date ? null : current);
+        return;
       }
-      if (outcome === null) return;
       setRecord(null);
-      if (!recordOutcome) {
-        setSavedFeedback({
-          key: ++feedbackKey.current,
-          challengeId: record.id,
-          date: record.date,
-          outcome,
-          isToday,
-          pledge: isToday ? items.find(item => item.id === record.id)?.plan?.response : undefined,
-        });
-      }
+      setSavedFeedback({
+        key: ++feedbackKey.current,
+        challengeId: record.id,
+        date: record.date,
+        outcome,
+        isToday,
+        pledge: isToday ? items.find(item => item.id === record.id)?.plan?.response : undefined,
+      });
     } catch {
       setRecord(null);
       setNotice(outcome === null ? '기록 선택을 취소하지 못했어요.' : '기록을 저장하지 못했어요.');

@@ -12,6 +12,7 @@ const assets = {
   edit: require('../../assets/ui-icons/edit.png'),
   star: require('../../assets/ui-icons/star.png'),
   'star-filled': require('../../assets/ui-icons/star-filled.png'),
+  'confetti-twist': require('../../assets/ui-effects/confetti-twist.png'),
   'chevron-right': require('../../assets/ui-icons/chevron-right.png'),
   'chevron-left': require('../../assets/ui-icons/chevron-left.png'),
   'chevron-up': require('../../assets/ui-icons/chevron-up.png'),

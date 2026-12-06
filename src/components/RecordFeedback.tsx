@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import type { DayRecord } from '../domain/challenge';
 import { Icon } from './Icon';
+import { RecordConfetti } from './RecordConfetti';
 import { ActionPressable, styles, type Palette } from './ui';
 
 type Outcome = DayRecord['outcome'];
@@ -19,22 +20,11 @@ export type SavedRecordFeedback = {
 const useNativeDriver = Platform.OS !== 'web';
 const feedbackDuration = 5000;
 const prism = require('../../assets/ui-effects/record-prism.png');
-const confettiColors = ['#f94c88', '#ffad2e', '#f9e148', '#46d69c', '#43bdf8', '#9464ed', '#f56abc'];
 const heartColors = ['#ed769f', '#e35c91', '#f19bb2', '#b36ab5', '#ffabc0'];
-const confetti = Array.from({ length: 42 }, (_, index) => {
-  const side = index % 2 === 0 ? 1 : -1;
-  const start = 0.015 + (index % 9) * 0.011;
-  return {
-    side, start,
-    apex: start + 0.18 + (index * 7 % 9) * 0.009,
-    end: 0.91 + (index % 7) * 0.012,
-    left: `${side === 1 ? 9 + index % 12 : 91 - index % 12}%` as const,
-    reach: 0.14 + (index * 17 % 38) / 100,
-    rise: 0.61 + (index * 13 % 34) / 100,
-    size: 4 + (index * 7) % 6,
-    color: confettiColors[index % confettiColors.length],
-  };
-});
+const focusFade = 'linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent)';
+const webFocus: ViewStyle & { backdropFilter: string; WebkitBackdropFilter: string; maskImage: string; WebkitMaskImage: string } = {
+  backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', maskImage: focusFade, WebkitMaskImage: focusFade,
+};
 const hearts = Array.from({ length: 18 }, (_, index) => ({
   start: 0.035 + (index % 10) * 0.036,
   end: 0.79 + (index % 8) * 0.029,
@@ -82,40 +72,6 @@ export function RecordCompletion({ c, outcome, feedbackKey, reduceMotion, onEdit
           <Text style={[s.editLabel, { color: c.accent }]}>수정</Text>
         </ActionPressable>
       </View>
-    </View>
-  );
-}
-
-function Confetti({ progress, area }: { progress: Animated.Value; area: FeedbackArea }) {
-  return (
-    <View testID="record-confetti" aria-hidden style={StyleSheet.absoluteFill}>
-      {confetti.map((piece, index) => {
-        const { start, apex, end } = piece;
-        const altitude = area.height * piece.rise;
-        const outward = piece.side * area.width * piece.reach;
-        const fastAscent = start + (apex - start) * 0.47;
-        const firstDrift = apex + (end - apex) * 0.39;
-        const lastDrift = apex + (end - apex) * 0.78;
-        return (
-          <Animated.View key={index} style={[s.particle, {
-            left: piece.left, backgroundColor: piece.color, width: piece.size, height: index % 3 ? piece.size * 1.65 : piece.size,
-            borderRadius: index % 3 ? 1 : piece.size / 2,
-            opacity: progress.interpolate({ inputRange: [0, start, start + 0.035, end - 0.1, end, 1],
-              outputRange: [0, 0, 1, 0.93, 0, 0] }),
-            transform: [
-              { translateY: progress.interpolate({
-                inputRange: [0, start, fastAscent, apex, firstDrift, lastDrift, end, 1],
-                outputRange: [24, 24, -altitude * 0.77, -altitude, -altitude * 0.87, -altitude * 0.46, 32, 32],
-              }) },
-              { translateX: progress.interpolate({
-                inputRange: [0, start, apex, firstDrift, lastDrift, end, 1],
-                outputRange: [0, 0, outward, outward + piece.side * 13, outward - piece.side * 9, outward + piece.side * 22, outward + piece.side * 22],
-              }) },
-              { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', index % 2 ? '500deg' : '-500deg'] }) },
-            ],
-          }]} />
-        );
-      })}
     </View>
   );
 }
@@ -168,16 +124,22 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
     ? feedback.isToday ? '오늘의 한 걸음을 남겼어요' : '해낸 하루를 기록했어요'
     : '어려웠던 하루도 남겼어요';
   const message = feedback.pledge ?? (success ? '해낸 오늘을 기억해요.' : '오늘을 남긴 것도 한 걸음이에요.');
+  const focusOpacity = progress.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0] });
 
   return (
     <View pointerEvents="none" style={s.feedbackLayer} onLayout={event => {
       const { width, height } = event.nativeEvent.layout;
       setArea(current => current?.width === width && current.height === height ? current : { width, height });
     }}>
-      {!reduceMotion && area && (success ? <Confetti progress={progress} area={area} /> : <FloatingHearts progress={progress} area={area} />)}
+      <Animated.View testID="record-feedback-backdrop" aria-hidden style={[
+        s.focusBackdrop, Platform.OS === 'web' && webFocus, { opacity: focusOpacity },
+      ]} />
+      {!reduceMotion && area && (success
+        ? <RecordConfetti progress={progress} area={area} durationMs={feedbackDuration} />
+        : <FloatingHearts progress={progress} area={area} />)}
       <View style={s.bannerPosition}>
         <Animated.View testID="record-feedback-message" style={[s.feedbackCard, success ? s.successCard : s.encouragementCard, {
-          opacity: progress.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0] }),
+          opacity: focusOpacity,
           transform: [{ translateY: progress.interpolate({ inputRange: [0, 0.08, 0.9, 1], outputRange: [10, 0, 0, -8] }) }],
         }]}>
           <View style={s.feedbackBadge}>
@@ -202,10 +164,12 @@ const s = StyleSheet.create({
   editLabel: { fontSize: 10, lineHeight: 13, fontWeight: '700' },
   lightImage: { width: '100%', height: '100%' },
   feedbackLayer: { ...StyleSheet.absoluteFill, zIndex: 5, overflow: 'hidden' },
+  focusBackdrop: { position: 'absolute', top: '28%', bottom: '22%', left: 0, right: 0,
+    backgroundImage: 'linear-gradient(180deg, transparent, #2a17285e 29%, #2a17285e 71%, transparent)' },
   particle: { position: 'absolute', bottom: 0 },
   bannerPosition: { position: 'absolute', top: '43%', left: 16, right: 16, alignItems: 'center' },
   feedbackCard: { width: '100%', maxWidth: 360, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12,
-    borderRadius: 18, borderWidth: 1, borderColor: '#ffffff45', boxShadow: '0 9px 25px rgba(48, 21, 47, 0.38)', elevation: 5 },
+    borderRadius: 18, borderWidth: 1, borderColor: '#ffffff70', boxShadow: '0 10px 28px rgba(35, 15, 34, 0.48)', elevation: 6 },
   successCard: { backgroundColor: '#563167', backgroundImage: 'linear-gradient(135deg, #6f4084, #472852)' },
   encouragementCard: { backgroundColor: '#754557', backgroundImage: 'linear-gradient(135deg, #934f67, #643649)' },
   feedbackBadge: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#ffffff35', alignItems: 'center', justifyContent: 'center' },
