@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import type { ReminderPermission } from '../services/reminderPermission';
+import type { Challenge } from '../domain/challenge';
+import { ChallengeTransfer } from './ChallengeTransfer';
 import { Button, Panel, styles, type Palette } from './ui';
 
-export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdPrivacy, reminderSyncFailed, onReminderSync }: {
+export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdPrivacy, reminderSyncFailed, onReminderSync, challenges, onImported }: {
   c: Palette; permission: ReminderPermission; onPermission: () => Promise<void>;
   onPreview: () => void; onSeed?: () => Promise<void>;
   onAdPrivacy?: () => Promise<void>;
   reminderSyncFailed: boolean; onReminderSync: () => Promise<boolean>;
+  challenges: Challenge[]; onImported: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -25,6 +28,7 @@ export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdP
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>설정</Text>
+      <ChallengeTransfer c={c} items={challenges} onImported={onImported} />
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>앱 권한</Text>
         <Text style={[styles.bodyText, { color: c.ink }]}>챌린지 알림 · {status}</Text>

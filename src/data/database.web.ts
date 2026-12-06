@@ -1,4 +1,5 @@
 import { applyRecordOutcome, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import { transferTitleKey, type TransferChallenge } from '../domain/challengeTransfer';
 import type { OnboardingPlan } from '../content/onboarding';
 import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
 import { demoChallenges, uniqueDemoTitle } from './demoChallenges';
@@ -120,6 +121,37 @@ export async function listChallengeReminders(challengeId: number): Promise<Chall
   return store().reminders
     .filter(reminder => reminder.challengeId === challengeId)
     .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+}
+
+export async function getLastChallengeExport() {
+  return store().settings.last_challenge_export;
+}
+
+export async function setLastChallengeExport(date: string) {
+  const data = store();
+  persist({ ...data, settings: { ...data.settings, last_challenge_export: date } });
+}
+
+export async function importChallenge(challenge: TransferChallenge, title: string, importedOn: string) {
+  const data = store();
+  if (data.challenges.some(item => transferTitleKey(item.title) === transferTitleKey(title))) return false;
+
+  const { records, reminders, ...fields } = challenge;
+  const id = data.nextChallengeId;
+  const first = reminders.filter(item => item.enabled).sort((a, b) => a.time.localeCompare(b.time))[0];
+  persist({
+    ...data,
+    challenges: [...data.challenges, {
+      ...fields, id, title: title.trim(), importedOn, reminderEnabled: Boolean(first), reminderTime: first?.time ?? '20:00',
+    }],
+    records: { ...data.records, [id]: records },
+    reminders: [...data.reminders, ...reminders.map((reminder, index) => ({
+      ...reminder, id: data.nextReminderId + index, challengeId: id,
+    }))],
+    nextChallengeId: id + 1,
+    nextReminderId: data.nextReminderId + reminders.length,
+  });
+  return true;
 }
 
 export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[],

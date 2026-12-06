@@ -8,5 +8,7 @@ web-build/
 .env
 .env.*
 !.env.example
-android/
-ios/
+/android/
+/ios/
+/modules/*/android/build/
+/modules/*/android/.gradle/

@@ -605,6 +605,10 @@ function AppContent() {
                 <View style={[s.detail, { backgroundColor: c.bg, zIndex: 2 }]}>
                   <View style={styles.toolbar}><Button c={c} label="뒤로" icon="chevron-left" onPress={() => setSettingsOpen(false)} /></View>
                   <Settings c={c} permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
+                    challenges={items} onImported={async () => {
+                      try { await load(selectedId ?? undefined); }
+                      finally { void syncReminders(); }
+                    }}
                     reminderSyncFailed={reminderSyncFailed} onReminderSync={syncReminders}
                     onAdPrivacy={ads.openPrivacyOptions}
                     onPreview={() => setPreviewOnboarding(true)} onSeed={SHOW_DEMO ? seed : undefined} />

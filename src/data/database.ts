@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import type { Challenge, ChallengePlan, DayRecord } from '../domain/challenge';
+import { transferTitleKey, type TransferChallenge } from '../domain/challengeTransfer';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import type { OnboardingPlan } from '../content/onboarding';
 import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
@@ -20,6 +21,7 @@ export function database() {
       CREATE TABLE IF NOT EXISTS dashboard_evaluations(min_rate INTEGER PRIMARY KEY,title TEXT NOT NULL,message TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS challenge_reminders(id INTEGER PRIMARY KEY AUTOINCREMENT,challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,time TEXT NOT NULL,message TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS challenge_plans(challenge_id INTEGER PRIMARY KEY REFERENCES challenges(id) ON DELETE CASCADE,reason TEXT NOT NULL,response TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS challenge_imports(challenge_id INTEGER PRIMARY KEY REFERENCES challenges(id) ON DELETE CASCADE,imported_on TEXT NOT NULL);
       INSERT INTO challenge_reminders(challenge_id,time,message,enabled)
         SELECT c.id,c.reminder_time,'${DEFAULT_REMINDER_MESSAGE}',c.reminder_enabled FROM challenges c
         WHERE NOT EXISTS(SELECT 1 FROM app_settings WHERE key='challenge_reminders_migrated')
@@ -114,15 +116,54 @@ export async function listAllRecords(): Promise<Record<number, DayRecord[]>> {
 }
 export async function listChallenges(): Promise<Challenge[]> {
   const db = await database();
-  type Row = Omit<Challenge, 'plan' | 'reminderEnabled'> & { reminderEnabled: number; reason: string | null; response: string | null };
+  type Row = Omit<Challenge, 'plan' | 'importedOn' | 'reminderEnabled'> & { reminderEnabled: number; reason: string | null; response: string | null; importedOn: string | null };
   const rows = await db.getAllAsync<Row>(`
     SELECT c.id,c.title,c.category,c.start_date startDate,c.target_days targetDays,c.status,
-      c.reminder_enabled reminderEnabled,c.reminder_time reminderTime,p.reason,p.response
-    FROM challenges c LEFT JOIN challenge_plans p ON p.challenge_id=c.id ORDER BY c.id
+      c.reminder_enabled reminderEnabled,c.reminder_time reminderTime,p.reason,p.response,i.imported_on importedOn
+    FROM challenges c LEFT JOIN challenge_plans p ON p.challenge_id=c.id
+    LEFT JOIN challenge_imports i ON i.challenge_id=c.id ORDER BY c.id
   `);
-  return rows.map(({ reason, response, ...row }) => ({
-    ...row, reminderEnabled: Boolean(row.reminderEnabled), plan: response ? { reason: reason ?? '', response } : undefined,
+  return rows.map(({ reason, response, importedOn, ...row }) => ({
+    ...row, importedOn: importedOn ?? undefined,
+    reminderEnabled: Boolean(row.reminderEnabled), plan: response ? { reason: reason ?? '', response } : undefined,
   }));
+}
+
+export async function getLastChallengeExport() {
+  const row = await (await database()).getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='last_challenge_export'");
+  return row?.value;
+}
+
+export async function setLastChallengeExport(date: string) {
+  await (await database()).runAsync("INSERT INTO app_settings(key,value) VALUES('last_challenge_export',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", date);
+}
+
+export async function importChallenge(challenge: TransferChallenge, title: string, importedOn: string) {
+  const db = await database();
+  let added = false;
+  await db.withExclusiveTransactionAsync(async tx => {
+    const names = await tx.getAllAsync<{ title: string }>('SELECT title FROM challenges');
+    if (names.some(row => transferTitleKey(row.title) === transferTitleKey(title))) return;
+
+    const { category, startDate, targetDays, status, plan, records, reminders } = challenge;
+    const enabled = reminders.filter(item => item.enabled).sort((a, b) => a.time.localeCompare(b.time))[0];
+    const result = await tx.runAsync(
+      'INSERT INTO challenges(title,category,start_date,target_days,status,reminder_enabled,reminder_time) VALUES(?,?,?,?,?,?,?)',
+      title.trim(), category, startDate, targetDays, status, Number(Boolean(enabled)), enabled?.time ?? '20:00',
+    );
+    const id = Number(result.lastInsertRowId);
+    await tx.runAsync('INSERT INTO challenge_imports(challenge_id,imported_on) VALUES(?,?)', id, importedOn);
+    if (plan) await tx.runAsync('INSERT INTO challenge_plans(challenge_id,reason,response) VALUES(?,?,?)', id, plan.reason, plan.response);
+    for (const record of records) {
+      await tx.runAsync('INSERT INTO daily_records(challenge_id,date,outcome) VALUES(?,?,?)', id, record.date, record.outcome);
+    }
+    for (const reminder of reminders) {
+      await tx.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,?)',
+        id, reminder.time, reminder.message, Number(reminder.enabled));
+    }
+    added = true;
+  });
+  return added;
 }
 export async function listChallengeReminders(challengeId: number): Promise<ChallengeReminder[]> {
   const db = await database();
@@ -208,6 +249,7 @@ export async function deleteChallenge(id: number) {
     await db.runAsync('DELETE FROM daily_records WHERE challenge_id=?', id);
     await db.runAsync('DELETE FROM challenge_reminders WHERE challenge_id=?', id);
     await db.runAsync('DELETE FROM challenge_plans WHERE challenge_id=?', id);
+    await db.runAsync('DELETE FROM challenge_imports WHERE challenge_id=?', id);
     await db.runAsync('DELETE FROM challenges WHERE id=?', id);
   });
 }

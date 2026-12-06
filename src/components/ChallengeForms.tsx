@@ -304,6 +304,7 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
         <Text accessibilityRole="header" style={[styles.title, s.flex, { color: c.ink }]}>{challenge.title}</Text>
       </View>
       <Text style={[styles.caption, { color: c.muted }]}>{challenge.startDate} 시작 · {challenge.targetDays}일 목표</Text>
+      {challenge.importedOn && <Text style={[styles.caption, { color: c.muted }]}>이 기기에 가져온 날짜 {challenge.importedOn}</Text>}
       {challenge.status === 'completed' && (
         <Panel c={c} style={[styles.row, { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 7 }]}>
           <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>완료일</Text>
