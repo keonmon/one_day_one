@@ -7,8 +7,38 @@ permissions:
   contents: read
 
 jobs:
-  preview:
-    uses: ./.github/workflows/android-build.yml
-    with:
-      profile: preview
-      version-code: ${{ format('{0}', github.run_number) }}
+  build:
+    environment: android-preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_BUILD_PROFILE: preview
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      EXPO_PUBLIC_ADMOB_LIVE_ANDROID: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check build settings and signing credentials
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: bash .github/scripts/android-signing-check.sh
+      - uses: ./.github/actions/prepare-android
+      - name: Build and verify signed file
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: bash .github/scripts/android-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: one-day-one-preview-apk
+          path: android-artifact/*.apk
+          if-no-files-found: error
+          retention-days: 7
