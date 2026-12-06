@@ -1,17 +1,20 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Icon, type IconName } from './Icon';
 
 export const light = {
   bg: '#fbf4ec', surface: '#fffaf5', ink: '#3c2927', muted: '#74605a',
   line: '#e8d8ce', accent: '#8c4638', soft: '#f4e2d8', onAccent: '#fffaf5',
   danger: '#874156', dangerSoft: '#f8e5eb', gradientStart: '#f9dfcc', gradientEnd: '#eee0ed',
   success: '#754b78', onSuccess: '#fff8ff', overlay: '#39231c66', scrollShade: 'rgba(203,137,110,0.46)',
+  primaryStar: '#ac7209', onAccentStar: '#ffe08a',
 };
 export const dark: typeof light = {
   bg: '#251d21', surface: '#32272a', ink: '#f6e9e5', muted: '#c8afa6',
   line: '#584246', accent: '#f4b7a3', soft: '#4d3335', onAccent: '#412923',
   danger: '#ffc2d0', dangerSoft: '#51363f', gradientStart: '#4a302c', gradientEnd: '#403044',
   success: '#d7abd9', onSuccess: '#39213d', overlay: '#180f15aa', scrollShade: 'rgba(158,94,111,0.48)',
+  primaryStar: '#ffd46a', onAccentStar: '#684100',
 };
 export type Palette = typeof light;
 
@@ -42,7 +45,7 @@ export function ActionPressable({ style, onPressIn, onPressOut, disabled, childr
 
 export function AddChallengeButton({ c, onPress, selected, label }: { c: Palette; onPress: () => void; selected?: boolean; label?: string }) {
   const outline = { backgroundColor: selected ? c.accent : c.surface, borderColor: c.accent };
-  const plus = <Text accessible={false} style={[styles.addIcon, { color: selected ? c.onAccent : c.accent }]}>+</Text>;
+  const plus = <Icon name="plus" size={22} color={selected ? c.onAccent : c.accent} />;
   return (
     <ActionPressable accessibilityRole="button" accessibilityLabel="새 챌린지 추가" aria-selected={selected}
       onPress={onPress} style={label ? styles.labeledAdd : [styles.addButton, outline]}>
@@ -54,26 +57,44 @@ export function AddChallengeButton({ c, onPress, selected, label }: { c: Palette
   );
 }
 
-export function Button({ c, label, onPress, tone = 'quiet', disabled, style, accessibilityLabel, icon, onLongPress, selected }: {
-  c: Palette; label: string; onPress: () => void; tone?: 'primary' | 'quiet' | 'danger';
+export function ChallengeStar({ c, primary, onSelect }: { c: Palette; primary: boolean; onSelect?: () => void }) {
+  const icon = <Icon name={primary ? 'star-filled' : 'star'} color={primary ? c.primaryStar : c.muted} size={21} />;
+  return onSelect && !primary ? (
+    <ActionPressable accessibilityRole="button" accessibilityLabel="대표 챌린지로 설정" onPress={onSelect} style={styles.challengeStar}>
+      {icon}
+    </ActionPressable>
+  ) : (
+    <View accessible={primary} accessibilityLabel={primary ? '대표 챌린지' : undefined} style={styles.challengeStar}>
+      {icon}
+    </View>
+  );
+}
+
+export function Button({ c, label, onPress, tone = 'quiet', disabled, style, accessibilityLabel, icon, iconSize, onLongPress, selected, pressed }: {
+  c: Palette; label: string; onPress: () => void; tone?: 'primary' | 'quiet' | 'outline' | 'danger';
   disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
-  icon?: string; onLongPress?: () => void; selected?: boolean;
+  icon?: IconName; iconSize?: number; onLongPress?: () => void; selected?: boolean; pressed?: boolean;
 }) {
   const color = tone === 'primary' ? c.onAccent : tone === 'danger' ? c.danger : c.accent;
+  const trailing = icon === 'chevron-right';
   return (
     <ActionPressable
       accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ selected: pressed ?? selected, disabled }}
+      {...(Platform.OS === 'web' ? { 'aria-pressed': pressed } : {})}
       aria-selected={selected} disabled={disabled} onPress={onPress} onLongPress={onLongPress}
       style={[
         styles.button,
         !label && icon ? styles.iconButton : null,
-        { backgroundColor: tone === 'primary' ? c.accent : tone === 'danger' ? c.dangerSoft : c.soft,
-        },
+        label && trailing ? styles.trailingButton : null,
+        tone === 'outline' ? { backgroundColor: c.surface, borderWidth: 1, borderColor: c.accent }
+          : { backgroundColor: tone === 'primary' ? c.accent : tone === 'danger' ? c.dangerSoft : c.soft },
         style,
       ]}
     >
-      {!!icon && <Text accessible={false} style={[styles.icon, { color }]}>{icon}</Text>}
+      {icon && !trailing && <Icon name={icon} color={color} size={iconSize} />}
       {!!label && <Text style={[styles.buttonText, { color }]}>{label}</Text>}
+      {trailing && <Icon name="chevron-right" color={color} size={iconSize} />}
     </ActionPressable>
   );
 }
@@ -90,13 +111,17 @@ export function WarmPanel({ c, children, style }: React.PropsWithChildren<{ c: P
   );
 }
 
-export function ThemeToggle({ c, isDark, onPress }: { c: Palette; isDark: boolean; onPress: () => void }) {
+export function ThemeToggle({ c, isDark, reduceMotion, onPress }: {
+  c: Palette; isDark: boolean; reduceMotion: boolean; onPress: () => void;
+}) {
   const shift = useRef(new Animated.Value(isDark ? 21 : 0)).current;
   useEffect(() => {
-    const animation = Animated.timing(shift, { toValue: isDark ? 21 : 0, duration: 160, useNativeDriver: Platform.OS !== 'web' });
+    const target = isDark ? 21 : 0;
+    if (reduceMotion) { shift.setValue(target); return; }
+    const animation = Animated.timing(shift, { toValue: target, duration: 160, useNativeDriver: Platform.OS !== 'web' });
     animation.start();
     return () => animation.stop();
-  }, [isDark, shift]);
+  }, [isDark, reduceMotion, shift]);
 
   return (
     <ActionPressable accessibilityRole="switch" accessibilityState={{ checked: isDark }} aria-checked={isDark}
@@ -134,14 +159,14 @@ export const styles = StyleSheet.create({
   body: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24, gap: 16 },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
   panel: { borderWidth: 1, borderRadius: 22, padding: 15, gap: 10 },
-  button: { minHeight: 44, minWidth: 44, borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
-  iconButton: { width: 44, height: 44, paddingHorizontal: 0, paddingVertical: 0 },
+  button: { minHeight: 48, minWidth: 48, borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
+  trailingButton: { justifyContent: 'space-between', gap: 8 },
+  iconButton: { width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0 },
+  challengeStar: { width: 48, height: 48, marginHorizontal: -9, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   pressGlow: { ...StyleSheet.absoluteFill, backgroundColor: '#fff8ef', zIndex: 1 },
-  addButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderStyle: 'dashed',
+  addButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed',
     alignItems: 'center', justifyContent: 'center' },
   labeledAdd: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingRight: 8 },
-  addIcon: { fontSize: 24, lineHeight: 27, fontWeight: '600' },
-  icon: { fontSize: 19, lineHeight: 23, textAlign: 'center', fontWeight: '700' },
   buttonText: { fontSize: 13, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.9 },
   section: { fontSize: 16, fontWeight: '800' },
@@ -150,7 +175,7 @@ export const styles = StyleSheet.create({
   input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  themeButton: { minWidth: 54, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  themeButton: { minWidth: 54, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
   themeTrack: { width: 52, height: 30, borderRadius: 15, borderWidth: 1, justifyContent: 'center' },
   themeHints: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, alignItems: 'center' },
   themeThumb: { position: 'absolute', top: 2, left: 2, width: 24, height: 24, borderRadius: 12,

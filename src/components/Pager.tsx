@@ -1,7 +1,25 @@
 import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 export type PagerHandle = { goTo: (index: number, animated?: boolean) => void };
+
+export function useWebInert(hidden: boolean) {
+  return React.useCallback((node: unknown) => {
+    if (Platform.OS === 'web' && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+      node.inert = hidden;
+    }
+  }, [hidden]);
+}
+
+function PagerPage({ child, width, height, active }: { child: ReactElement; width: number; height: number; active: boolean }) {
+  const inert = useWebInert(!active);
+  return (
+    <View ref={inert} aria-hidden={!active} accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'} style={[s.page, { width, height }]}>
+      {child}
+    </View>
+  );
+}
 
 export const Pager = forwardRef<PagerHandle, {
   width: number; initialIndex?: number; onPage: (index: number) => void;
@@ -15,6 +33,7 @@ export const Pager = forwardRef<PagerHandle, {
   const pending = useRef<number | null>(null);
   const offset = useRef({ x: initialIndex * width, y: 0 }).current;
   const [height, setHeight] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(initialIndex);
 
   const align = (index: number) => scroll.current?.scrollTo({ x: index * width, animated: false });
   useLayoutEffect(() => {
@@ -50,11 +69,12 @@ export const Pager = forwardRef<PagerHandle, {
           const index = Math.max(0, Math.min(children.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
           if (index !== current.current) {
             current.current = index;
+            setActiveIndex(index);
             onPage(index);
           }
         }}
       >
-        {children.map(child => <View key={child.key} style={[s.page, { width, height }]}>{child}</View>)}
+        {children.map((child, index) => <PagerPage key={child.key} child={child} width={width} height={height} active={index === activeIndex} />)}
       </ScrollView>}
     </View>
   );

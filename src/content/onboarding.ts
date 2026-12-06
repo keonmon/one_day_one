@@ -8,6 +8,10 @@ export type OnboardingGoal = {
 
 export type OnboardingPlan = ChallengePlan & { goal: OnboardingGoal };
 
+export function onboardingTitle(plan: OnboardingPlan) {
+  return plan.goal.title ?? plan.goal.category;
+}
+
 const ONBOARDING_GOALS: readonly (OnboardingGoal & { label: string })[] = [
   { label: '담배 없는 하루를 보내고 싶어요', category: '금연', title: '금연' },
   { label: '술 없는 하루를 보내고 싶어요', category: '금주', title: '금주' },

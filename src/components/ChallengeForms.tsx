@@ -1,19 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import {
   addChallengeReminder, deleteChallengeReminder, listChallengeReminders, setReminderEnabled,
   updateChallengeReminder, type ChallengeReminder,
 } from '../data/database';
-import { challengeStats, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import { challengeStats, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successRateBasis, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
 import { PLAN_ACTIONS, PLAN_REASONS, PLAN_SITUATIONS, planChoices, planResponse } from '../content/challengePlans';
-import type { OnboardingPlan } from '../content/onboarding';
+import { onboardingTitle, type OnboardingPlan } from '../content/onboarding';
 import type { ReminderPermission } from '../services/reminderPermission';
 import { cancelReminderNotification, DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds, scheduleDailyReminder } from '../services/reminders';
 import ReminderTimePicker from './ReminderTimePicker';
-import { Button, Panel, styles, WarmPanel, type Palette } from './ui';
+import { Button, ChallengeStar, Panel, styles, WarmPanel, type Palette } from './ui';
 
 export type ReminderDraft = { time: string; message: string };
-const defaultDraft = (plan?: ChallengePlan): ReminderDraft => ({ time: '20:00', message: plan?.response ?? DEFAULT_REMINDER_MESSAGE });
+export const defaultReminderDraft = (plan?: ChallengePlan): ReminderDraft => ({ time: '20:00', message: plan?.response ?? DEFAULT_REMINDER_MESSAGE });
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.';
 const EMPTY_PLAN: ChallengePlan = { reason: '', response: '' };
 
@@ -29,20 +29,24 @@ function PermissionGate({ c, permission, onSettings }: { c: Palette; permission:
         {permission === 'unsupported' ? '웹 미리보기에서는 기기 알림을 설정할 수 없어요.'
           : permission === 'checking' ? '알림 권한을 확인하고 있어요.' : '필요할 때 한 번씩 알려드릴 수 있어요. 원하시면 설정에서 알림을 허용해 주세요.'}
       </Text>
-      <Button c={c} label="권한 설정" icon="⚙" onPress={onSettings} />
+      {permission !== 'unsupported' && <Button c={c} label="권한 설정" icon="settings" onPress={onSettings} />}
     </>
   );
 }
-function Field({ c, value, onChange, label, multiline = false, placeholder }: {
+function Field({ c, value, onChange, label, multiline = false, placeholder, inputRef, error }: {
   c: Palette; value: string; onChange: (value: string) => void; label: string; multiline?: boolean; placeholder?: string;
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>; error?: string;
 }) {
+  const errorId = React.useId();
   return (
     <View style={{ gap: 6 }}>
       <Text style={[styles.caption, { color: c.muted }]}>{label}</Text>
-      <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} multiline={multiline}
+      <TextInput ref={inputRef} accessibilityLabel={label} value={value} onChangeText={onChange} multiline={multiline}
+        {...(Platform.OS === 'web' && error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
         placeholder={placeholder} placeholderTextColor={c.muted}
         maxLength={multiline ? 180 : 60}
-        style={[styles.input, { color: c.ink, backgroundColor: c.bg, borderColor: c.line }, multiline && s.multiline]} />
+        style={[styles.input, { color: c.ink, backgroundColor: c.bg, borderColor: error ? c.danger : c.line }, multiline && s.multiline]} />
+      {!!error && <Text nativeID={errorId} accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
     </View>
   );
 }
@@ -99,58 +103,76 @@ function PlanFields({ c, plan, onChange }: { c: Palette; plan: ChallengePlan; on
   </>;
 }
 
-export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreate, permission, onSettings }: {
-  c: Palette; isDark: boolean; customName: string;
+export function CreateChallenge({ c, isDark, customName, onboardingPlan, existingTitles, onCreate, permission, onSettings }: {
+  c: Palette; isDark: boolean; customName: string; existingTitles: string[];
   onboardingPlan?: OnboardingPlan;
   onCreate: (title: string, category: string, reminders: ReminderDraft[], plan?: ChallengePlan) => Promise<void>;
   permission: ReminderPermission; onSettings: () => void;
 }) {
-  const [title, setTitle] = useState(onboardingPlan?.goal.title ?? customName);
+  const [title, setTitle] = useState(onboardingPlan ? onboardingTitle(onboardingPlan) : customName);
   const [category, setCategory] = useState(onboardingPlan?.goal.category ?? '나만의 챌린지');
   const [plan, setPlan] = useState<ChallengePlan | undefined>(onboardingPlan);
-  const [reminders, setReminders] = useState(() => [defaultDraft(onboardingPlan)]);
+  const [reminders, setReminders] = useState(() => [defaultReminderDraft(onboardingPlan)]);
   const [picker, setPicker] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [titleError, setTitleError] = useState('');
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const titleInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   const update = (index: number, patch: Partial<ReminderDraft>) =>
     setReminders(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
 
   function changePlan(next?: ChallengePlan) {
-    const before = defaultDraft(normalizePlan(plan)).message;
-    const after = defaultDraft(normalizePlan(next)).message;
+    const before = defaultReminderDraft(normalizePlan(plan)).message;
+    const after = defaultReminderDraft(normalizePlan(next)).message;
     setPlan(next);
     if (before !== after) setReminders(rows => rows.map(row => row.message === before ? { ...row, message: after } : row));
   }
 
+  function changeTitle(next: string) {
+    setTitle(next);
+    setTitleError('');
+  }
+
   async function submit() {
     if (saving.current) return;
-    if (!title.trim()) return setError('챌린지 이름을 입력해 주세요.');
+    const name = title.trim();
+    const nameError = !name ? '챌린지 이름을 입력해 주세요.'
+      : existingTitles.some(existing => existing.trim().toLowerCase() === name.toLowerCase()) ? '이미 사용 중인 챌린지 이름이에요.' : '';
+    setError('');
+    if (nameError) {
+      setTitleError(nameError);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      titleInput.current?.focus();
+      return;
+    }
     const drafts = permission === 'granted' ? reminders : [];
     if (drafts.some(row => !row.message.trim())) return setError('알림 문구를 입력해 주세요.');
     if (new Set(drafts.map(row => row.time)).size !== drafts.length) return setError('각 알림의 시간을 다르게 설정해 주세요.');
     saving.current = true;
     setBusy(true);
-    setError('');
-    try { await onCreate(title.trim(), category, drafts, normalizePlan(plan)); }
+    Keyboard.dismiss();
+    try { await onCreate(name, category, drafts, normalizePlan(plan)); }
     catch (cause) { setError(errorText(cause)); }
     finally { saving.current = false; setBusy(false); }
   }
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={s.scroll} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView ref={scroll} style={s.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
       <WarmPanel c={c}>
         <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>새 챌린지</Text>
         <Text style={[styles.bodyText, { color: c.muted }]}>오늘부터 이어가고 싶은 일에 이름을 붙여 봐요.</Text>
       </WarmPanel>
       <Panel c={c}>
-        <Field c={c} label="챌린지 이름" value={title} onChange={setTitle} />
+        <Field c={c} label="챌린지 이름" value={title} onChange={changeTitle} inputRef={titleInput} error={titleError} />
         <View style={styles.wrap}>
           {(['나만의 챌린지', '금연', '금주', '카페인 프리'] as const).map(name => (
             <Button key={name} c={c} label={name} tone={category === name ? 'primary' : 'quiet'} onPress={() => {
               setCategory(name);
-              setTitle(name === '나만의 챌린지' ? customName : name);
+              changeTitle(name === '나만의 챌린지' ? customName : name);
             }} />
           ))}
         </View>
@@ -160,7 +182,7 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
         {plan ? <>
           <PlanFields c={c} plan={plan} onChange={changePlan} />
           <Button c={c} label="다짐 빼기" disabled={busy} onPress={() => changePlan(undefined)} />
-        </> : <Button c={c} label="다짐 추가" icon="＋" disabled={busy} onPress={() => changePlan(EMPTY_PLAN)} />}
+        </> : <Button c={c} label="다짐 추가" icon="plus" disabled={busy} onPress={() => changePlan(EMPTY_PLAN)} />}
       </Panel>
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>매일 알림</Text>
@@ -175,25 +197,28 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, onCreat
             <Field c={c} label="알림 문구" multiline value={row.message} onChange={message => update(index, { message })} />
           </View>
         ))}
-        <Button c={c} label="알림 추가" icon="+" disabled={busy} onPress={() => {
+        <Button c={c} label="알림 추가" icon="plus" disabled={busy} onPress={() => {
           Keyboard.dismiss();
           setPicker(reminders.length);
           setError('');
         }} />
         </>}
       </Panel>
-      {!!error && <Text accessibilityLiveRegion="polite" style={{ color: c.danger }}>{error}</Text>}
-      <Button c={c} label={busy ? '저장 중…' : '챌린지 시작'} tone="primary" disabled={busy} onPress={submit} />
+    </ScrollView>
+      <View style={[s.createFooter, { backgroundColor: c.bg, borderColor: c.line }]}>
+        {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
+        <Button c={c} label={busy ? '저장 중…' : '챌린지 시작'} tone="primary" disabled={busy} onPress={submit} />
+      </View>
       {permission === 'granted' && picker !== null && (
         <ReminderTimePicker visible initialTime={reminders[picker]?.time ?? '20:00'} isDark={isDark}
           onCancel={() => setPicker(null)} onConfirm={time => {
             if (!time) return;
-            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultDraft(normalizePlan(plan)), time }]);
+            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultReminderDraft(normalizePlan(plan)), time }]);
             else update(picker, { time });
             setPicker(null);
           }} />
       )}
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -278,11 +303,11 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
 
   return (
     <ScrollView style={s.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>{challenge.title}</Text>
-      <View style={styles.wrap}>
-        <Text style={[styles.caption, { color: c.muted }]}>{challenge.startDate} 시작 · {challenge.targetDays}일 목표</Text>
-        <Button c={c} label={primary ? '★ 대표 챌린지' : '☆ 대표로 설정'} disabled={primary || busy} onPress={onPrimary} />
+      <View style={styles.row}>
+        <ChallengeStar c={c} primary={primary} onSelect={challenge.status === 'active' && !busy ? onPrimary : undefined} />
+        <Text accessibilityRole="header" style={[styles.title, s.flex, { color: c.ink }]}>{challenge.title}</Text>
       </View>
+      <Text style={[styles.caption, { color: c.muted }]}>{challenge.startDate} 시작 · {challenge.targetDays}일 목표</Text>
       {challenge.status === 'completed' && (
         <Panel c={c} style={[styles.row, { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 7 }]}>
           <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>완료일</Text>
@@ -291,9 +316,12 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
       )}
       <WarmPanel c={c}>
         <Text style={[styles.caption, { color: c.accent }]}>성공률</Text>
-        <Text style={{ color: c.ink, fontSize: 46, fontWeight: '800' }}>{stats.rate}%</Text>
-        <View style={[s.track, { backgroundColor: c.line }]}><View style={{ width: `${stats.rate}%`, height: 6, backgroundColor: c.accent }} /></View>
-        <Text style={[styles.caption, { color: c.muted }]}>기록 기준 {stats.denominator}일 · 성공 {stats.successful}일</Text>
+        {stats.denominator ? <>
+          <Text style={{ color: c.ink, fontSize: 46, fontWeight: '800' }}>{stats.rate}%</Text>
+          <View style={[s.track, { backgroundColor: c.line }]}><View style={{ width: `${stats.rate}%`, height: 6, backgroundColor: c.accent }} /></View>
+          <Text style={[styles.caption, { color: c.ink }]}>{successRateBasis(stats)}</Text>
+          <Text style={[styles.caption, { color: c.muted }]}>{SUCCESS_RATE_BASIS}</Text>
+        </> : <Text style={[styles.section, { color: c.ink }]}>{NO_RECORDS_LABEL}</Text>}
       </WarmPanel>
       <View style={styles.row}>
         {[['연속 성공', `${stats.streak}일`], ['최고 연속 성공', `${stats.bestStreak}일`]].map(([label, value]) => (
@@ -354,9 +382,9 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
             </Text>
             <Text style={[styles.bodyText, { color: c.muted }]}>{row.message}</Text>
             <View style={styles.wrap}>
-              <Button c={c} label="수정" icon="✎" disabled={busy || !canSchedule} onPress={() => setDraft({ id: row.id, time: row.time, message: row.message })} />
+              <Button c={c} label="수정" icon="edit" disabled={busy || !canSchedule} onPress={() => setDraft({ id: row.id, time: row.time, message: row.message })} />
               {canSchedule && row.enabled && scheduled && !scheduled.has(row.id) && (
-                <Button c={c} label="예약 다시 시도" icon="↻" disabled={busy} onPress={() => void run(() => syncDevice(row, true))} />
+                <Button c={c} label="예약 다시 시도" icon="refresh" disabled={busy} onPress={() => void run(() => syncDevice(row, true))} />
               )}
               <Button c={c} label="삭제" tone="danger" disabled={busy || !canSchedule} onPress={() => void run(async () => {
                 await deleteChallengeReminder(row.id);
@@ -377,11 +405,11 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
               <Button c={c} label="저장" tone="primary" style={s.flex} disabled={busy} onPress={saveDraft} />
             </View>
           </View>
-        ) : <Button c={c} label="알림 추가" icon="+" disabled={busy} onPress={() => setDraft(defaultDraft(challenge.plan))} />)}
+        ) : <Button c={c} label="알림 추가" icon="plus" disabled={busy} onPress={() => setDraft(defaultReminderDraft(challenge.plan))} />)}
         {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.muted }]}>{notice}</Text>}
       </Panel>
       {stats.elapsed >= challenge.targetDays && (
-        <Button c={c} label={`${challenge.targetDays}일 목표 ${challenge.status === 'completed' ? '완료' : '도달'}`} icon="⚑" disabled={busy} onPress={onGoal} />
+        <Button c={c} label={`${challenge.targetDays}일 목표 ${challenge.status === 'completed' ? '완료' : '도달'}`} icon="flag" disabled={busy} onPress={onGoal} />
       )}
       {confirmDelete ? (
         <Panel c={c}>
@@ -400,6 +428,7 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
 
 const s = StyleSheet.create({
   scroll: { flex: 1, minHeight: 0 },
+  createFooter: { borderTopWidth: 1, paddingHorizontal: 18, paddingVertical: 10, gap: 6 },
   flex: { flex: 1 },
   track: { height: 6, borderRadius: 4, overflow: 'hidden' },
   formRow: { borderTopWidth: 1, paddingTop: 12, gap: 10 },

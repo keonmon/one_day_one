@@ -1,4 +1,5 @@
-import type { Challenge, ChallengePlan, DayRecord } from '../domain/challenge';
+import { applyRecordOutcome, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import type { OnboardingPlan } from '../content/onboarding';
 import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
 import { demoChallenges, uniqueDemoTitle } from './demoChallenges';
 
@@ -45,8 +46,9 @@ function store(): WebStore {
   return state!;
 }
 
-function persist() {
-  if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(store()));
+function persist(data = store()) {
+  if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  state = data;
 }
 
 export async function getOnboardingComplete() {
@@ -64,17 +66,26 @@ export async function listEvaluations(): Promise<Evaluation[]> {
   return data.evaluations.map(rule => ({ ...rule }));
 }
 
-export async function setOnboardingComplete() {
-  store().settings.onboarding_complete = 'true';
-  persist();
+export async function getOnboardingDraft(): Promise<OnboardingPlan | undefined> {
+  const draft = store().settings.onboarding_draft;
+  return draft ? JSON.parse(draft) : undefined;
+}
+export async function setOnboardingComplete(draft?: OnboardingPlan) {
+  const data = store();
+  const settings: WebStore['settings'] = { ...data.settings, onboarding_complete: 'true' };
+  if (draft) settings.onboarding_draft = JSON.stringify(draft);
+  persist({ ...data, settings });
 }
 export async function getPrimaryChallengeId() {
   return Number(store().settings.primary_challenge) || null;
 }
-export async function setPrimaryChallengeId(id: number, ids: number[]) {
-  store().settings.primary_challenge = String(id);
-  store().settings.challenge_order = JSON.stringify(ids);
-  persist();
+export async function setPrimaryChallengeId(id: number | null, ids: number[]) {
+  const data = store();
+  if (id !== null && !data.challenges.some(challenge => challenge.id === id && challenge.status === 'active')) return false;
+  persist({ ...data, settings: { ...data.settings,
+    primary_challenge: id === null ? '' : String(id), challenge_order: JSON.stringify(ids),
+  } });
+  return true;
 }
 export async function getChallengeOrder(): Promise<number[]> {
   return JSON.parse(store().settings.challenge_order ?? '[]');
@@ -104,13 +115,15 @@ export async function listChallengeReminders(challengeId: number): Promise<Chall
     .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
 }
 
-export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[], plan?: ChallengePlan) {
-  const data = store();
+export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[],
+  plan?: ChallengePlan, finishOnboarding = false) {
+  const current = store();
   const normalized = title.trim();
-  if (data.challenges.some(challenge => challenge.title.trim().toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
+  if (current.challenges.some(challenge => challenge.title.trim().toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
     throw new Error('이미 사용 중인 챌린지 이름입니다.');
   }
 
+  const data = { ...current, challenges: [...current.challenges], reminders: [...current.reminders], settings: { ...current.settings } };
   const id = data.nextChallengeId++;
   data.challenges.push({
     id,
@@ -132,7 +145,11 @@ export async function createChallenge(title: string, category: string, startDate
       enabled: true,
     });
   }
-  persist();
+  if (finishOnboarding) {
+    data.settings.onboarding_complete = 'true';
+    delete data.settings.onboarding_draft;
+  }
+  persist(data);
   return id;
 }
 
@@ -184,13 +201,10 @@ export async function listRecords(challengeId: number): Promise<DayRecord[]> {
   return [...(store().records[challengeId] || [])].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export async function saveRecord(challengeId: number, date: string, outcome: DayRecord['outcome']) {
+export async function saveRecord(challengeId: number, date: string, outcome: DayRecord['outcome'] | null) {
   const data = store();
-  const records = (data.records[challengeId] ||= []);
-  const existing = records.find(record => record.date === date);
-  if (existing) existing.outcome = outcome;
-  else records.push({ date, outcome });
-  persist();
+  const updated = applyRecordOutcome(data.records[challengeId] ?? [], date, outcome);
+  persist({ ...data, records: { ...data.records, [challengeId]: updated } });
 }
 
 export async function setTarget(challengeId: number, target: 60 | 90) {

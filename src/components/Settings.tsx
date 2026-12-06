@@ -30,7 +30,7 @@ export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdP
         <Text style={[styles.caption, { color: c.muted }]}>하루를 떠올리고 싶은 시간에 한 번 알려드려요.</Text>
         {permission !== 'unsupported' && permission !== 'granted' && (
           <Button c={c} label={permission === 'blocked' ? '기기 설정 열기' : permission === 'error' ? '권한 다시 확인' : '알림 권한 허용'}
-            icon="⚙" disabled={busy || permission === 'checking'} onPress={() => void run(onPermission)} />
+            icon="settings" disabled={busy || permission === 'checking'} onPress={() => void run(onPermission)} />
         )}
       </Panel>
       {onAdPrivacy && <Panel c={c}>
@@ -38,8 +38,8 @@ export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdP
       </Panel>}
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>미리보기</Text>
-        <Button c={c} label="온보딩 다시 보기" icon="▷" onPress={onPreview} />
-        {onSeed && <Button c={c} label="테스트 챌린지 데이터 추가" icon="+" disabled={busy}
+        <Button c={c} label="온보딩 다시 보기" icon="play" onPress={onPreview} />
+        {onSeed && <Button c={c} label="테스트 챌린지 데이터 추가" icon="plus" disabled={busy}
           onPress={() => void run(onSeed, '12가지 테스트 상황을 준비했어요. 챌린지 목록에서 확인할 수 있어요.')} />}
       </Panel>
       {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.accent }]}>{notice}</Text>}

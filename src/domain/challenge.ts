@@ -2,6 +2,12 @@ export type ChallengePlan = { reason: string; response: string };
 export type Challenge = { id:number; title:string; category:string; startDate:string; targetDays:30|60|90; status:'active'|'completed'; reminderEnabled:boolean; reminderTime:string; plan?: ChallengePlan };
 export type DashboardPeriod = 7 | 30 | 'all';
 export type DayRecord = { date:string; outcome:'success'|'failure' };
+
+export function applyRecordOutcome(records: DayRecord[], date: string, outcome: DayRecord['outcome'] | null): DayRecord[] {
+  const updated = records.filter(day => day.date !== date);
+  if (outcome !== null) updated.push({ date, outcome });
+  return updated.sort((a, b) => a.date.localeCompare(b.date));
+}
 export type DayState = 'success'|'failure'|'unrecorded'|'pending'|'future';
 export const localDateKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function addDays(key:string,n:number){const [y,m,d]=key.split('-').map(Number);const date=new Date(y,m-1,d+n,12);return localDateKey(date)}
@@ -48,3 +54,10 @@ export function dashboardChallengeStats(ch: Challenge, records: DayRecord[], tod
   return { ...stats, referenceDate, periodStart };
 }
 export const canEditDate=(key:string,today=localDateKey())=>key<=today&&key>=addDays(today,-5);
+
+export const NO_RECORDS_LABEL = '아직 기록 없음';
+export const SUCCESS_RATE_BASIS = '지난 미기록일도 성공률 집계에 포함돼요.';
+
+export function successRateBasis({ successful, denominator }: { successful: number; denominator: number }) {
+  return `성공 ${successful}일 / 집계 ${denominator}일`;
+}

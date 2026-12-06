@@ -2,10 +2,33 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { evaluationFor, type Evaluation } from '../content/evaluations';
 import { listEvaluations } from '../data/database';
-import { dashboardChallengeStats, type Challenge, type DashboardPeriod, type DayRecord } from '../domain/challenge';
+import { dashboardChallengeStats, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successRateBasis, type Challenge, type DashboardPeriod, type DayRecord } from '../domain/challenge';
+import { Icon } from './Icon';
 import { ActionPressable, Button, Panel, styles, WarmPanel, type Palette } from './ui';
 
 export type DashboardStatus = 'all' | Challenge['status'];
+
+const PERIOD_FILTERS = [
+  { value: 7, label: '최근 7일' }, { value: 30, label: '최근 30일' }, { value: 'all', label: '전체' },
+] as const;
+const STATUS_FILTERS = [
+  { value: 'all', label: '모두' }, { value: 'active', label: '진행 중' }, { value: 'completed', label: '완료' },
+] as const;
+
+function DashboardFilters<Value extends string | number>({ c, label, options, value, onChange }: {
+  c: Palette; label: string; options: readonly { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void;
+}) {
+  return (
+    <View accessibilityRole="group" accessibilityLabel={label} style={s.filterRow}>
+      {options.map(option => {
+        const selected = option.value === value;
+        return <Button key={option.value} c={c} label={option.label} pressed={selected}
+          tone={selected ? 'primary' : 'outline'}
+          style={[s.filterButton, { borderColor: selected ? c.accent : c.line }]} onPress={() => onChange(option.value)} />;
+      })}
+    </View>
+  );
+}
 
 export function OverviewDashboard({ c, items, records, primaryId, today, period, onPeriod, status, onStatus,
   onDetails, onChallenge, onCreate }: {
@@ -52,46 +75,35 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
 
   return (
     <ScrollView style={s.scroll} contentContainerStyle={styles.body} stickyHeaderIndices={rows.length > 0 ? [1] : undefined}>
-      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>한눈에 보기</Text>
+      <Text accessibilityRole="header" style={[styles.title, s.title, { color: c.ink }]}>전체 기록</Text>
       {rows.length > 0 && (
-        <View accessibilityLabel="한눈에 보기 집계 기간" style={[s.periodBar, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
-          <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={s.periodScroller}
-            contentContainerStyle={s.periodChips}>
-            {([7, 30, 'all'] as const).map(value => (
-              <ActionPressable key={value} accessibilityRole="button" aria-selected={period === value}
-                accessibilityLabel={value === 'all' ? '전체' : `최근 ${value}일`} onPress={() => onPeriod(value)}
-                style={[s.periodChip, { backgroundColor: period === value ? c.accent : c.surface,
-                  borderColor: period === value ? c.accent : c.line }]}>
-                <Text style={[styles.buttonText, { color: period === value ? c.onAccent : c.ink }]}>
-                  {value === 'all' ? '전체' : `최근 ${value}일`}
-                </Text>
-              </ActionPressable>
-            ))}
-          </ScrollView>
+        <View style={[s.periodBar, { backgroundColor: c.bg }]}>
+          <DashboardFilters c={c} label="전체 기록 집계 기간" options={PERIOD_FILTERS} value={period} onChange={onPeriod} />
         </View>
       )}
       {!rows.length ? (
         <Panel c={c}>
           <Text style={[styles.section, { color: c.ink }]}>첫 걸음을 기다리고 있어요</Text>
           <Text style={[styles.bodyText, { color: c.muted }]}>챌린지를 만들고 하루를 남기면 여기에 나만의 흐름이 보여요.</Text>
-          <Button c={c} label="＋ 새로운 챌린지" tone="primary" onPress={onCreate} />
+          <Button c={c} label="새로운 챌린지" icon="plus" tone="primary" onPress={onCreate} />
         </Panel>
       ) : (
         <>
           <WarmPanel c={c}>
             <Text style={[styles.section, { color: c.ink }]}>걸어온 날들</Text>
-            <Text style={[styles.caption, { color: c.muted }]}>챌린지 {items.length}개 · 성공 {total.successes}일 / 집계 {total.days}일</Text>
+            <Text style={[styles.caption, { color: c.muted }]}>챌린지 {items.length}개{total.days ? ` · ${successRateBasis({ successful: total.successes, denominator: total.days })}` : ''}</Text>
             {period !== 'all' && <Text style={[styles.caption, { color: c.muted }]}>진행 중은 오늘, 완료는 종료일 기준</Text>}
             <View style={styles.wrap}>
-              <Metric c={c} label="전체 성공률" value={rate === null ? '—' : `${rate}%`} />
-              <Metric c={c} label="기록률" value={total.days ? `${Math.round(100 * total.recorded / total.days)}%` : '—'} />
+              <Metric c={c} label="전체 성공률" value={rate === null ? NO_RECORDS_LABEL : `${rate}%`} />
+              <Metric c={c} label="기록률" value={total.days ? `${Math.round(100 * total.recorded / total.days)}%` : NO_RECORDS_LABEL} />
             </View>
+            {total.days > 0 && <Text style={[styles.caption, { color: c.muted }]}>{SUCCESS_RATE_BASIS}</Text>}
             <Text style={[styles.caption, { color: c.muted }]}>누적 기록 {total.lifetimeRecorded}일 · 최고 연속 성공 {total.best}일</Text>
             {evaluation && <Assessment c={c} evaluation={evaluation} />}
-            <Button c={c} label={showMore ? '계산 기준 접기' : '평균과 계산 기준 보기'} icon={showMore ? '↑' : '↓'} onPress={() => setShowMore(value => !value)} />
+            <Button c={c} label={showMore ? '계산 기준 접기' : '평균과 계산 기준 보기'} icon={showMore ? 'chevron-up' : 'chevron-down'} onPress={() => setShowMore(value => !value)} />
             {showMore && <>
               <View style={styles.wrap}>
-                <Metric c={c} label="평균 성공률" value={total.withData ? `${Math.round(total.rates / total.withData)}%` : '—'} />
+              <Metric c={c} label="평균 성공률" value={total.withData ? `${Math.round(total.rates / total.withData)}%` : NO_RECORDS_LABEL} />
                 <Metric c={c} label="최고 연속 성공 평균" value={total.withHistory ? `${(total.sumBest / total.withHistory).toFixed(1)}일` : '—'} />
               </View>
               <Text style={[styles.caption, { color: c.muted }]}>
@@ -104,14 +116,7 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
             {evaluationError && <Text style={[styles.caption, { color: c.muted }]}>평가 문구를 불러오지 못했어요.</Text>}
           </WarmPanel>
           <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>챌린지별 요약</Text>
-          <View style={styles.wrap}>
-            {([
-              { value: 'all', label: '모두' }, { value: 'active', label: '진행 중' }, { value: 'completed', label: '완료' },
-            ] as const).map(option => (
-              <Button key={option.value} c={c} label={option.label} style={s.compact} selected={status === option.value}
-                tone={status === option.value ? 'primary' : 'quiet'} onPress={() => onStatus(option.value)} />
-            ))}
-          </View>
+          <DashboardFilters c={c} label="챌린지 상태 필터" options={STATUS_FILTERS} value={status} onChange={onStatus} />
           {status !== 'all' && <Text style={[styles.caption, { color: c.muted }]}>아래 목록만 필터링돼요.</Text>}
           {visibleRows.length === 0 && <Panel c={c}>
             <Text style={[styles.bodyText, { color: c.muted }]}>{status === 'active' ? '진행 중인 챌린지가 없어요.' : '완료한 챌린지가 아직 없어요.'}</Text>
@@ -123,17 +128,20 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
                 <View style={styles.row}>
                   <ActionPressable accessibilityRole="button" accessibilityLabel={`${challenge.title} 캘린더로 이동`}
                     onPress={() => onChallenge(challenge.id)} style={[s.name, { backgroundColor: c.soft }]}>
-                    <Text style={[styles.section, { color: c.accent, flexShrink: 1 }]}>
-                      {challenge.id === primaryId ? '★ ' : ''}{challenge.title}
+                    <Icon name={challenge.id === primaryId ? 'star-filled' : 'star'} size={15}
+                      color={challenge.id === primaryId ? c.primaryStar : c.muted} />
+                    <Text style={[styles.section, s.challengeName, { color: c.accent }]}>
+                      {challenge.title}
                     </Text>
-                    <Text accessible={false} style={{ color: c.accent }}>›</Text>
+                    <Icon name="chevron-right" size={15} color={c.accent} />
                   </ActionPressable>
-                  <Button c={c} label="상세" icon="›" accessibilityLabel={`${challenge.title} 상세`} onPress={() => onDetails(challenge.id)} />
+                  <Button c={c} label="상세" icon="chevron-right" tone="outline" accessibilityLabel={`${challenge.title} 상세`} onPress={() => onDetails(challenge.id)} />
                 </View>
                 <View style={styles.wrap}>
-                  <Metric c={c} label="성공률" value={stats.denominator ? `${stats.rate}%` : '—'} />
+                  <Metric c={c} label="성공률" value={stats.denominator ? `${stats.rate}%` : NO_RECORDS_LABEL} />
                   <Metric c={c} label="최고 연속 성공" value={`${history.bestStreak}일`} />
                 </View>
+                {stats.denominator > 0 && <Text style={[styles.caption, { color: c.muted }]}>{successRateBasis(stats)}</Text>}
                 <Text style={[styles.caption, { color: c.muted }]}>
                   {challenge.status === 'completed' ? `완료 · 종료일 ${stats.goalDate}` : `진행 중 · ${stats.elapsed}/${challenge.targetDays}일 차`} · 누적 기록 {history.recorded}일
                 </Text>
@@ -160,7 +168,7 @@ function Metric({ c, label, value }: { c: Palette; label: string; value: string 
   return (
     <View style={s.metric}>
       <Text style={[styles.caption, { color: c.muted }]}>{label}</Text>
-      <Text style={[s.value, { color: c.ink }]}>{value}</Text>
+      <Text style={[value === NO_RECORDS_LABEL ? styles.section : s.value, { color: c.ink }]}>{value}</Text>
     </View>
   );
 }
@@ -177,14 +185,13 @@ function Assessment({ c, evaluation }: { c: Palette; evaluation: Evaluation }) {
 const s = StyleSheet.create({
   scroll: { flex: 1, minHeight: 0 },
   metric: { flexBasis: '45%', flexGrow: 1, minWidth: 0, paddingVertical: 4 },
-  periodBar: { paddingVertical: 3, borderBottomWidth: 1 },
-  periodScroller: { flexGrow: 0, minWidth: 0 },
-  periodChips: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: 6 },
-  periodChip: { flexShrink: 0, minHeight: 32, borderWidth: 1, borderRadius: 14, paddingHorizontal: 10,
-    paddingVertical: 4, justifyContent: 'center' },
-  compact: { minHeight: 30, minWidth: 38, paddingVertical: 3, paddingHorizontal: 9, borderRadius: 10 },
-  name: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', gap: 7, alignItems: 'center',
+  title: { lineHeight: 36 },
+  periodBar: { paddingBottom: 16 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  filterButton: { width: 76, borderWidth: 1, borderRadius: 14, paddingHorizontal: 5 },
+  name: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', gap: 7, alignItems: 'center',
     paddingHorizontal: 9, paddingVertical: 5, borderRadius: 12 },
+  challengeName: { flex: 1, minWidth: 0 },
   value: { fontSize: 25, fontWeight: '800', fontVariant: ['tabular-nums'] },
   assessment: { borderTopWidth: 1, paddingTop: 8, gap: 2 },
 });

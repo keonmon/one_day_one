@@ -19,7 +19,6 @@ let launch: ReturnType<typeof prepareAds> | undefined;
 
 export function useAdMob(enabled: boolean): AdMobState {
   const [client, setClient] = useState<NonNullable<Awaited<ReturnType<typeof prepareAds>>>>();
-  const [diagnostic, setDiagnostic] = useState('광고 SDK 초기화 중');
 
   useEffect(() => {
     if (!enabled || client) return;
@@ -31,10 +30,8 @@ export function useAdMob(enabled: boolean): AdMobState {
     void launch.then(value => {
       if (!mounted) return;
       if (value) setClient(value);
-      else if (__DEV__) setDiagnostic('현재 설치된 앱에 광고 SDK 없음');
     }).catch(error => {
       if (__DEV__) {
-        if (mounted) setDiagnostic('광고 SDK 초기화 실패');
         console.warn('AdMob initialization failed', error);
       }
     });
@@ -42,7 +39,7 @@ export function useAdMob(enabled: boolean): AdMobState {
   }, [enabled, client]);
 
   if (!enabled) return {};
-  if (!client) return { diagnostic: __DEV__ ? diagnostic : undefined };
+  if (!client) return {};
   const { sdk, consent } = client;
   return {
     banner: !consent || consent.canRequestAds ? {

@@ -270,7 +270,7 @@ const s = StyleSheet.create({
   chipGrip: { top: 3, right: 7, bottom: 3, width: 34 },
   placeholder: { flex: 1, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', opacity: 0.68 },
   float: { position: 'absolute', top: 0, left: 0, zIndex: 3, opacity: 0.78 },
-  edge: { position: 'absolute', top: 3, bottom: 3, width: 32, zIndex: 2 },
+  edge: { position: 'absolute', top: 3, bottom: 3, width: 18, zIndex: 2 },
   horizontalFooter: { paddingRight: 4, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
   verticalFooter: { alignItems: 'center', paddingTop: 4, paddingBottom: 12 },
 });

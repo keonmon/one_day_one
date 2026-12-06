@@ -1,12 +1,14 @@
 import * as SQLite from 'expo-sqlite';
 import type { Challenge, ChallengePlan, DayRecord } from '../domain/challenge';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
+import type { OnboardingPlan } from '../content/onboarding';
 import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
 import { demoChallenges, uniqueDemoTitle } from './demoChallenges';
 
 let pending: Promise<SQLite.SQLiteDatabase> | undefined;
 
 export type ChallengeReminder = { id: number; challengeId: number; time: string; message: string; enabled: boolean };
+const COMPLETE_ONBOARDING = "INSERT INTO app_settings(key,value) VALUES('onboarding_complete','true') ON CONFLICT(key) DO UPDATE SET value=excluded.value";
 
 export function database() {
   pending ??= SQLite.openDatabaseAsync('one-day-one.db').then(async db => {
@@ -46,19 +48,34 @@ export async function getOnboardingComplete() {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', 'onboarding_complete');
   return row?.value === 'true';
 }
-export async function setOnboardingComplete() {
+export async function getOnboardingDraft(): Promise<OnboardingPlan | undefined> {
   const db = await database();
-  await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'onboarding_complete', 'true');
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', 'onboarding_draft');
+  return row ? JSON.parse(row.value) : undefined;
+}
+export async function setOnboardingComplete(draft?: OnboardingPlan) {
+  const db = await database();
+  if (draft) {
+    await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?),(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      'onboarding_complete', 'true', 'onboarding_draft', JSON.stringify(draft));
+  } else {
+    await db.runAsync(COMPLETE_ONBOARDING);
+  }
 }
 export async function getPrimaryChallengeId() {
   const db = await database();
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', 'primary_challenge');
-  return row ? Number(row.value) : null;
+  return Number(row?.value) || null;
 }
-export async function setPrimaryChallengeId(id: number, ids: number[]) {
+export async function setPrimaryChallengeId(id: number | null, ids: number[]) {
   const db = await database();
-  await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?),(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-    'primary_challenge', String(id), 'challenge_order', JSON.stringify(ids));
+  const result = await db.runAsync(`
+    INSERT INTO app_settings(key,value)
+    SELECT key,value FROM (SELECT 'primary_challenge' AS key, ? AS value UNION ALL SELECT 'challenge_order', ?)
+    WHERE ? IS NULL OR EXISTS (SELECT 1 FROM challenges WHERE id=? AND status='active')
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value
+  `, id === null ? '' : String(id), JSON.stringify(ids), id, id);
+  return result.changes > 0;
 }
 export async function getChallengeOrder(): Promise<number[]> {
   const db = await database();
@@ -97,17 +114,22 @@ export async function listChallengeReminders(challengeId: number): Promise<Chall
   const rows = await db.getAllAsync<any>('SELECT id,challenge_id challengeId,time,message,enabled FROM challenge_reminders WHERE challenge_id=? ORDER BY time,id', challengeId);
   return rows.map(r => ({ ...r, enabled: Boolean(r.enabled) }));
 }
-export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[], plan?: ChallengePlan) {
+export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[],
+  plan?: ChallengePlan, finishOnboarding = false) {
   const db = await database();
   const normalized = title.trim();
-  const duplicate = await db.getFirstAsync<{ id: number }>('SELECT id FROM challenges WHERE lower(trim(title))=lower(trim(?)) LIMIT 1', normalized);
-  if (duplicate) throw new Error('이미 사용 중인 챌린지 이름입니다.');
   let id = 0;
-  await db.withTransactionAsync(async () => {
-    const result = await db.runAsync('INSERT INTO challenges(title,category,start_date,reminder_enabled,reminder_time) VALUES(?,?,?,?,?)', normalized, category, startDate, Number(reminders.length > 0), reminders[0]?.time ?? '20:00');
+  await db.withExclusiveTransactionAsync(async transaction => {
+    const duplicate = await transaction.getFirstAsync('SELECT id FROM challenges WHERE lower(trim(title))=lower(trim(?)) LIMIT 1', normalized);
+    if (duplicate) throw new Error('이미 사용 중인 챌린지 이름입니다.');
+    const result = await transaction.runAsync('INSERT INTO challenges(title,category,start_date,reminder_enabled,reminder_time) VALUES(?,?,?,?,?)', normalized, category, startDate, Number(reminders.length > 0), reminders[0]?.time ?? '20:00');
     id = Number(result.lastInsertRowId);
-    if (plan) await db.runAsync('INSERT INTO challenge_plans(challenge_id,reason,response) VALUES(?,?,?)', id, plan.reason, plan.response);
-    for (const { time, message } of reminders) await db.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,1)', id, time, message.trim());
+    if (plan) await transaction.runAsync('INSERT INTO challenge_plans(challenge_id,reason,response) VALUES(?,?,?)', id, plan.reason, plan.response);
+    for (const { time, message } of reminders) await transaction.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,1)', id, time, message.trim());
+    if (finishOnboarding) {
+      await transaction.runAsync(COMPLETE_ONBOARDING);
+      await transaction.runAsync("DELETE FROM app_settings WHERE key='onboarding_draft'");
+    }
   });
   return id;
 }
@@ -153,8 +175,12 @@ export async function listRecords(id: number): Promise<DayRecord[]> {
   const db = await database();
   return db.getAllAsync<DayRecord>('SELECT date,outcome FROM daily_records WHERE challenge_id=? ORDER BY date', id);
 }
-export async function saveRecord(id: number, date: string, outcome: DayRecord['outcome']) {
+export async function saveRecord(id: number, date: string, outcome: DayRecord['outcome'] | null) {
   const db = await database();
+  if (outcome === null) {
+    await db.runAsync('DELETE FROM daily_records WHERE challenge_id=? AND date=?', id, date);
+    return;
+  }
   await db.runAsync('INSERT INTO daily_records(challenge_id,date,outcome) VALUES(?,?,?) ON CONFLICT(challenge_id,date) DO UPDATE SET outcome=excluded.outcome', id, date, outcome);
 }
 export async function setTarget(id: number, target: 60 | 90) {

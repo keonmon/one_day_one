@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Challenge } from '../domain/challenge';
+import { Icon, type IconName } from './Icon';
 import { canReorderChallenges, ReorderableChallenges } from './ReorderableChallenges';
 import { ActionPressable, AddChallengeButton, Button, styles, type Palette } from './ui';
 
@@ -24,7 +25,7 @@ export function NavigationMenu({ c, activeItems, completedItems, primaryId, sele
     onToggleSection(status);
   };
   const divider = {
-    index: visibleActive.length, size: 104,
+    index: visibleActive.length, size: 112,
     content: <>
       <View style={s.add}>
         <AddChallengeButton c={c} label="새 챌린지" selected={createSelected} onPress={onCreate} />
@@ -42,19 +43,19 @@ export function NavigationMenu({ c, activeItems, completedItems, primaryId, sele
         <SafeAreaView accessibilityViewIsModal style={[s.drawer, { backgroundColor: c.bg }]}>
           <View style={styles.toolbar}>
             <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>메뉴</Text>
-            <Button c={c} label="" icon="×" accessibilityLabel="닫기" onPress={onClose} />
+            <Button c={c} label="" icon="close" accessibilityLabel="닫기" onPress={onClose} />
           </View>
           <View style={s.content}>
-            <MenuItem c={c} label="한눈에 보기" icon="◫" selected={dashboardSelected} onPress={onDashboard} />
-            <MenuItem c={c} label="설정" icon="⚙" selected={settingsSelected} onPress={onSettings} />
+            <MenuItem c={c} label="전체 기록" icon="chart" selected={dashboardSelected} onPress={onDashboard} />
+            <MenuItem c={c} label="설정" icon="settings" selected={settingsSelected} onPress={onSettings} />
             <View style={[s.group, { borderTopColor: c.line }]}>
               <View style={[styles.row, s.groupHeader]}>
                 <SectionToggle c={c} label="진행 중인 챌린지" count={activeItems.length} expanded={!collapsedSections.active}
                   onPress={() => toggle('active')} />
-                {editing && <Button c={c} label="완료" icon="✓" tone="primary" accessibilityLabel="순서 편집 완료" onPress={stop} />}
+                {editing && <Button c={c} label="완료" icon="check" tone="primary" accessibilityLabel="순서 편집 완료" onPress={stop} />}
               </View>
               {canReorder && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.muted }]}>
-                {editing ? '≡ 손잡이로 옮겨 보세요.' : '챌린지를 길게 눌러 순서를 바꿔요.'}
+                {editing ? '손잡이를 끌어 옮겨 보세요.' : '챌린지를 길게 눌러 순서를 바꿔요.'}
               </Text>}
             </View>
             <View style={s.children}>
@@ -64,8 +65,8 @@ export function NavigationMenu({ c, activeItems, completedItems, primaryId, sele
                   ? <Text style={[styles.caption, { color: c.muted }]}>아직 완료한 챌린지가 없어요.</Text>
                   : undefined}
                 renderItem={(item, state) => (
-                  <MenuItem c={c} compact label={item.title} icon={item.id === primaryId ? '✦' : '·'}
-                    trailing={state.movable ? '≡' : undefined}
+                  <MenuItem c={c} compact label={item.title} icon={item.id === primaryId ? 'star-filled' : 'star'}
+                    trailing={state.movable ? 'grip' : undefined}
                     selected={item.id === selectedChallengeId} floating={state.floating}
                     disabled={editing} onPress={() => onChallenge(item.id)}
                     onLongPress={!editing && !busy && canReorder ? () => setEditing(true) : undefined} />
@@ -86,14 +87,14 @@ function SectionToggle({ c, label, count, expanded, onPress }: {
       onPress={onPress} style={s.sectionToggle}>
       <Text style={[styles.section, s.sectionLabel, { color: c.ink }]}>{label}</Text>
       <Text style={[styles.caption, { color: c.muted }]}>{count}</Text>
-      <Text accessible={false} style={[styles.icon, { color: c.accent }]}>{expanded ? '▾' : '▸'}</Text>
+      <Icon name={expanded ? 'chevron-down' : 'chevron-right'} color={c.accent} />
     </ActionPressable>
   );
 }
 
 function MenuItem({ c, label, icon, selected, onPress, onLongPress, compact, trailing, floating, disabled }: {
-  c: Palette; label: string; icon: string; selected: boolean; onPress: () => void;
-  compact?: boolean; trailing?: string; floating?: boolean; disabled?: boolean;
+  c: Palette; label: string; icon: IconName; selected: boolean; onPress: () => void;
+  compact?: boolean; trailing?: IconName; floating?: boolean; disabled?: boolean;
   onLongPress?: () => void;
 }) {
   const color = selected || floating ? c.accent : c.ink;
@@ -105,9 +106,9 @@ function MenuItem({ c, label, icon, selected, onPress, onLongPress, compact, tra
         backgroundColor: selected || floating ? c.soft : c.surface,
         borderColor: selected || floating ? c.accent : c.line,
       }, floating && s.lifted]}>
-      <Text accessible={false} style={[s.icon, { color: c.accent }]}>{icon}</Text>
+      <Icon name={icon} color={icon === 'star-filled' ? c.primaryStar : c.accent} />
       <Text numberOfLines={compact ? 1 : 2} style={[styles.bodyText, s.itemLabel, { color }]}>{label}</Text>
-      {!!trailing && <View style={s.handle}><Text accessible={false} style={{ color: c.muted, fontSize: 18 }}>{trailing}</Text></View>}
+      {trailing && <View style={s.handle}><Icon name={trailing} color={c.muted} /></View>}
     </ActionPressable>
   );
 }
@@ -121,12 +122,11 @@ const s = StyleSheet.create({
   children: { flex: 1, minHeight: 0, marginLeft: 16, marginRight: 6 },
   add: { height: 56, alignItems: 'center', justifyContent: 'center' },
   completed: { flex: 1, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, marginTop: 3 },
-  sectionToggle: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sectionToggle: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sectionLabel: { flex: 1 },
   item: { minHeight: 49, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 16, borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', gap: 8 },
   compact: { flex: 1, paddingVertical: 0, borderRadius: 13 },
-  icon: { width: 20, fontSize: 18, textAlign: 'center', fontWeight: '700' },
   handle: { width: 44, marginRight: -13, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   itemLabel: { flex: 1, fontWeight: '700' },
   lifted: { elevation: 5, shadowColor: '#624033', shadowOpacity: 0.23,

@@ -1,13 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { buildOnboardingPlan, ONBOARDING_QUESTIONS, type OnboardingPlan } from '../content/onboarding';
+import { buildOnboardingPlan, ONBOARDING_QUESTIONS, onboardingTitle, type OnboardingPlan } from '../content/onboarding';
 import { Pager, type PagerHandle } from './Pager';
 import { ActionPressable, Button, styles, WarmPanel, type Palette } from './ui';
 
 type Props = {
   c: Palette;
   width: number;
-  onFinish: (plan?: OnboardingPlan) => Promise<void>;
+  onFinish: (plan?: OnboardingPlan, start?: boolean) => Promise<void>;
   preview?: boolean;
 };
 
@@ -22,21 +22,18 @@ export function Onboarding({ c, width, onFinish, preview = false }: Props) {
   const plan = buildOnboardingPlan(answers);
   const missing = ONBOARDING_QUESTIONS.findIndex((_, i) => answers[i] === undefined);
 
-  async function finish(plan?: OnboardingPlan) {
+  async function finish(plan?: OnboardingPlan, start = false) {
     if (completing.current) return;
     completing.current = true;
     setBusy(true);
     setError('');
-    try { await onFinish(plan); }
-    catch { setError('진행 상태를 저장하지 못했어요. 다시 시도해 주세요.'); }
+    try { await onFinish(plan, start); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '진행 상태를 저장하지 못했어요. 다시 시도해 주세요.'); }
     finally { completing.current = false; setBusy(false); }
   }
 
   const pages = ONBOARDING_QUESTIONS.map((question, step) => (
-    <ScrollView key={question.title} nestedScrollEnabled style={s.scroll}
-      aria-hidden={index !== step} accessibilityElementsHidden={index !== step}
-      importantForAccessibility={index === step ? 'auto' : 'no-hide-descendants'}
-      contentContainerStyle={s.content}>
+    <ScrollView key={question.title} nestedScrollEnabled style={s.scroll} contentContainerStyle={s.content}>
       <View style={s.intro}>
         <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>{question.title}</Text>
         <Text style={[styles.bodyText, { color: c.muted }]}>{question.description}</Text>
@@ -59,20 +56,17 @@ export function Onboarding({ c, width, onFinish, preview = false }: Props) {
     </ScrollView>
   ));
   pages.push(
-    <ScrollView key="plan" nestedScrollEnabled style={s.scroll}
-      aria-hidden={index !== last} accessibilityElementsHidden={index !== last}
-      importantForAccessibility={index === last ? 'auto' : 'no-hide-descendants'}
-      contentContainerStyle={s.content}>
+    <ScrollView key="plan" nestedScrollEnabled style={s.scroll} contentContainerStyle={s.content}>
       <View style={s.intro}>
         <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>오늘, 이렇게 시작해요</Text>
         <Text style={[styles.bodyText, { color: c.muted }]}>
-          {plan ? '오늘 한 가지를 목표로 삼고, 하루를 마무리할 때 캘린더에 남겨보세요.' : '앞의 질문에 답하면 여기에서 내 계획을 확인할 수 있어요.'}
+          {plan ? '오늘부터 30일 동안, 홈에서 하루씩 기록해 봐요.' : '앞의 질문에 답하면 여기에서 내 계획을 확인할 수 있어요.'}
         </Text>
       </View>
       {plan && <>
         <WarmPanel c={c} style={s.plan}>
           <Text style={[styles.caption, { color: c.accent }]}>나의 첫 챌린지</Text>
-          <Text style={[styles.title, { color: c.ink }]}>{plan.goal.title ?? '내가 정한 습관'}</Text>
+          <Text style={[styles.title, { color: c.ink }]}>{onboardingTitle(plan)}</Text>
           <Text style={[styles.bodyText, { color: c.muted }]}>{plan.reason}</Text>
           <View style={[s.response, { borderTopColor: c.line }]}>
             <Text style={[styles.caption, { color: c.accent }]}>흔들리는 순간의 약속</Text>
@@ -103,16 +97,17 @@ export function Onboarding({ c, width, onFinish, preview = false }: Props) {
       </Pager>
       <View style={s.footer}>
         {!!error && <Text accessibilityLiveRegion="polite" style={{ color: c.danger }}>{error}</Text>}
-        {preview && index === last && plan && <Button c={c} label="이 다짐으로 새 챌린지" disabled={busy} onPress={() => void finish(plan)} />}
+        {index === last && plan && <Button c={c} label={preview ? '이 다짐으로 새 챌린지' : '챌린지 설정'}
+          disabled={busy} onPress={() => void finish(plan)} />}
         <View style={styles.row}>
           {index > 0 && <Button c={c} label="이전" disabled={busy} onPress={() => pager.current?.goTo(index - 1)} />}
           {index < last ? (
             <Button c={c} label={index === last - 1 ? '내 계획 보기' : '다음'} tone="primary" style={s.flex}
               disabled={busy || answers[index] === undefined} onPress={() => pager.current?.goTo(index + 1)} />
           ) : (
-            <Button c={c} label={!plan ? '남은 질문에 답하기' : preview ? '설정으로 돌아가기' : '첫 챌린지 준비하기'}
+            <Button c={c} label={!plan ? '남은 질문에 답하기' : preview ? '설정으로 돌아가기' : busy ? '저장 중…' : '이 계획으로 시작'}
               tone="primary" style={s.flex} disabled={busy} onPress={() => {
-                if (plan) void finish(preview ? undefined : plan);
+                if (plan) void finish(preview ? undefined : plan, !preview);
                 else pager.current?.goTo(missing);
               }} />
           )}
