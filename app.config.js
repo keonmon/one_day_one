@@ -1,13 +1,20 @@
-const { AndroidConfig, withAndroidManifest } = require('expo/config-plugins');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
 
 const androidAdMobAppId = 'ca-app-pub-1306615891601538~3984928029';
+const workManagerKeepRules = [
+  '# WorkManager and Room locate these generated classes and constructors reflectively.',
+  '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
+  '-keep class * extends androidx.work.InputMerger { <init>(); }',
+].join('\n');
 
 module.exports = ({ config }) => {
   const baseUrl = process.env.EXPO_BASE_URL;
   const preview = process.env.ANDROID_BUILD_PROFILE === 'preview';
   const versionCode = process.env.ANDROID_VERSION_CODE;
 
-  return withAndroidManifest({
+  const nativeConfig = withAndroidManifest({
     ...config,
     ...(preview ? { name: 'ONE DAY ONE Preview', scheme: 'onedayone-preview' } : {}),
     ...(preview || versionCode ? {
@@ -40,4 +47,11 @@ module.exports = ({ config }) => {
     }
     return config;
   });
+
+  return withDangerousMod(nativeConfig, ['android', async config => {
+    const rulesPath = path.join(config.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
+    const rules = await fs.readFile(rulesPath, 'utf8');
+    if (!rules.includes(workManagerKeepRules)) await fs.appendFile(rulesPath, `\n${workManagerKeepRules}\n`);
+    return config;
+  }]);
 };
