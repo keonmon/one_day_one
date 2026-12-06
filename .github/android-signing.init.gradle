@@ -1,0 +1,14 @@
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.plugins.withId('com.android.application') {
+            project.androidComponents.finalizeDsl { android ->
+                def signing = android.signingConfigs.maybeCreate('workflowRelease')
+                signing.storeFile = project.file(System.getenv('ANDROID_KEYSTORE_FILE'))
+                signing.storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                signing.keyAlias = System.getenv('ANDROID_KEY_ALIAS')
+                signing.keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+                android.buildTypes.getByName('release').signingConfig = signing
+            }
+        }
+    }
+}

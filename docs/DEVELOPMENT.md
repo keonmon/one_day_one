@@ -26,3 +26,23 @@ Android Studio의 SDK와 JDK를 설치한 환경에서 휴대폰을 연결하고
 기존 `android` 디렉터리가 있는 작업 복사본에서 광고 네이티브 설정을 처음 적용할 때는 `pnpm.cmd exec expo prebuild --platform android --no-install --no-clean`으로 매니페스트를 갱신한 후 빌드합니다. Android 디버그 앱은 하단에 SDK 초기화 상태나 배너 요청 오류를 표시합니다.
 
 실제 광고를 요청하는 Android 릴리스는 빌드 환경에서 `EXPO_PUBLIC_ADMOB_LIVE_ANDROID=1`을 설정합니다. 출시 전에 AdMob에 스토어 등록정보를 연결하고, 앱 인증과 광고 게재 심사를 진행하며, AdMob의 개인 정보 보호 및 메시지 설정을 확인합니다. 앱은 Google 동의 SDK에서 광고 요청 가능 상태를 확인한 다음 실제 광고를 요청합니다.
+
+## GitHub Actions Android 빌드
+
+| 워크플로 | 프로필 | Android 앱 ID | 광고 | 결과물 |
+| --- | --- | --- | --- | --- |
+| Android Preview APK | preview | `com.keonmon.onedayone.preview` | 테스트 | 직접 설치하는 서명된 APK |
+| Android Production AAB | production | `com.keonmon.onedayone` | 실제 | Play Console에 제출할 업로드 키로 서명된 AAB |
+
+GitHub 저장소의 **Settings → Environments**에서 `android-preview`와 `android-production`을 생성합니다. `android-production`의 배포 브랜치는 `main`으로 제한합니다. 각 환경에 아래 네 가지 **Environment secrets**를 등록합니다. 프리뷰에는 테스트 전용 키를 한 번 만들어 계속 사용하고, 공식 배포에는 Play Console에 등록한 업로드 키를 사용합니다.
+
+- `ANDROID_KEYSTORE_BASE64` — 서명 키 파일을 Base64로 인코딩한 값
+- `ANDROID_KEYSTORE_PASSWORD` — 키 저장소 비밀번호
+- `ANDROID_KEY_ALIAS` — 키 별칭
+- `ANDROID_KEY_PASSWORD` — 키 비밀번호
+
+Windows PowerShell에서는 `[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\to\upload.jks'))`로 서명 키 파일을 인코딩할 수 있습니다. 출력값과 키 파일은 Git에 넣지 말고 해당 환경의 Secret에만 등록합니다.
+
+**Actions → Android Preview APK → Run workflow**에서 테스트할 브랜치를 고릅니다. 앱 이름은 ONE DAY ONE Preview이며, 별도 앱으로 설치됩니다. 프리뷰의 `versionCode`는 실행 번호를 사용합니다. 공식 배포는 **Actions → Android Production AAB**에서 `main`을 선택한 뒤, Play Console에 이전에 올린 값보다 큰 `versionCode`를 입력합니다.
+
+두 파일은 완료된 실행의 **Artifacts**에서 7일 동안 내려받을 수 있습니다. 공개 저장소에서는 GitHub에 로그인한 독자가 결과물에 접근할 수 있습니다. 공식 AAB 빌드는 Play Console에 자동 제출하지 않습니다.

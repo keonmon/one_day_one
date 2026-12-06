@@ -1,0 +1,19 @@
+name: Android Production AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      version-code:
+        description: Android versionCode (higher than the latest uploaded version)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    uses: ./.github/workflows/android-build.yml
+    with:
+      profile: production
+      version-code: ${{ inputs['version-code'] }}

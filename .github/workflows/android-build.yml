@@ -1,0 +1,140 @@
+name: Build signed Android app
+
+on:
+  workflow_call:
+    inputs:
+      profile:
+        required: true
+        type: string
+      version-code:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Never let other refs take the production build path.
+    if: inputs.profile == 'preview' || (inputs.profile == 'production' && github.ref == 'refs/heads/main')
+    environment: android-${{ inputs.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      ANDROID_BUILD_PROFILE: ${{ inputs.profile }}
+      ANDROID_VERSION_CODE: ${{ inputs['version-code'] }}
+      EXPO_PUBLIC_ADMOB_LIVE_ANDROID: ${{ inputs.profile == 'production' && '1' || '0' }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check build settings and signing credentials
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ ! "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]] || (( ANDROID_VERSION_CODE > 2100000000 )); then
+            echo '::error::Use a positive Android versionCode up to 2100000000.'
+            exit 1
+          fi
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Configure $name in the android-$ANDROID_BUILD_PROFILE GitHub environment."
+              exit 1
+            fi
+          done
+
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Android project
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Build and verify signed file
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          export ANDROID_KEYSTORE_FILE="$(mktemp "$RUNNER_TEMP/onedayone-keystore.XXXXXXXX")"
+          trap 'rm -f -- "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+          export LANG=C.UTF-8
+          fingerprint() {
+            sed -nE 's/.*(SHA256: |SHA-256 digest: )([[:xdigit:]:]+).*/\2/p' | tr -d ':' | tr '[:upper:]' '[:lower:]'
+          }
+          expected="$(keytool -J-Duser.language=en -list -v -keystore "$ANDROID_KEYSTORE_FILE" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD | fingerprint)"
+          test -n "$expected"
+
+          if [[ "$ANDROID_BUILD_PROFILE" == preview ]]; then
+            task=:app:assembleRelease
+            output=android/app/build/outputs/apk/release/app-release.apk
+            extension=apk
+          else
+            task=:app:bundleRelease
+            output=android/app/build/outputs/bundle/release/app-release.aab
+            extension=aab
+          fi
+          (cd android && ./gradlew --no-daemon -I ../.github/android-signing.init.gradle "$task")
+          test -s "$output"
+
+          if [[ "$extension" == apk ]]; then
+            actual="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$output" | fingerprint)"
+          else
+            jarsigner -verify "$output"
+            actual="$(keytool -J-Duser.language=en -printcert -jarfile "$output" | fingerprint)"
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo '::error::The build was not signed with the configured key.'
+            exit 1
+          fi
+          mkdir -p android-artifact
+          cp "$output" "android-artifact/one-day-one-$ANDROID_BUILD_PROFILE-$ANDROID_VERSION_CODE.$extension"
+
+      - name: Upload preview APK
+        if: inputs.profile == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-day-one-preview-apk
+          path: android-artifact/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload production AAB
+        if: inputs.profile == 'production'
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-day-one-production-aab
+          path: android-artifact/*.aab
+          if-no-files-found: error
+          retention-days: 7

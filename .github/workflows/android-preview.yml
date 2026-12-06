@@ -1,0 +1,14 @@
+name: Android Preview APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    uses: ./.github/workflows/android-build.yml
+    with:
+      profile: preview
+      version-code: ${{ format('{0}', github.run_number) }}
