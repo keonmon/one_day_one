@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { buildOnboardingPlan, ONBOARDING_QUESTIONS, onboardingTitle, type OnboardingPlan } from '../content/onboarding';
+import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { buildOnboardingPlan, needsOnboardingTitle, ONBOARDING_QUESTIONS, onboardingTitle, type OnboardingPlan } from '../content/onboarding';
 import { Pager, type PagerHandle } from './Pager';
 import { ActionPressable, Button, styles, WarmPanel, type Palette } from './ui';
 
@@ -16,11 +16,13 @@ export function Onboarding({ c, width, onFinish, preview = false }: Props) {
   const completing = useRef(false);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [customTitle, setCustomTitle] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const last = ONBOARDING_QUESTIONS.length;
-  const plan = buildOnboardingPlan(answers);
-  const missing = ONBOARDING_QUESTIONS.findIndex((_, i) => answers[i] === undefined);
+  const needsTitle = needsOnboardingTitle(answers[0]);
+  const plan = buildOnboardingPlan(answers, customTitle);
+  const missing = ONBOARDING_QUESTIONS.findIndex((_, i) => answers[i] === undefined || (i === 0 && needsTitle && !customTitle.trim()));
 
   async function finish(plan?: OnboardingPlan, start = false) {
     if (completing.current) return;
@@ -33,11 +35,27 @@ export function Onboarding({ c, width, onFinish, preview = false }: Props) {
   }
 
   const pages = ONBOARDING_QUESTIONS.map((question, step) => (
-    <ScrollView key={question.title} nestedScrollEnabled style={s.scroll} contentContainerStyle={s.content}>
+    <ScrollView key={question.title} nestedScrollEnabled keyboardShouldPersistTaps="handled" style={s.scroll} contentContainerStyle={s.content}>
       <View style={s.intro}>
         <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>{question.title}</Text>
         <Text style={[styles.bodyText, { color: c.muted }]}>{question.description}</Text>
       </View>
+      {step === 0 && needsTitle && (
+        <View style={s.customGoal}>
+          <Text style={[styles.section, { color: c.ink }]}>무엇을 실천할까요?</Text>
+          <TextInput
+            accessibilityLabel="무엇을 실천할까요?"
+            placeholder="예: 저녁에 10분 걷기"
+            placeholderTextColor={c.muted}
+            value={customTitle}
+            onChangeText={setCustomTitle}
+            maxLength={60}
+            returnKeyType="done"
+            editable={!busy}
+            style={[styles.input, { color: c.ink, backgroundColor: c.surface, borderColor: c.line }]}
+          />
+        </View>
+      )}
       <View style={s.options}>
         {question.options.map((label, option) => {
           const selected = answers[step] === option;
@@ -103,7 +121,10 @@ export function Onboarding({ c, width, onFinish, preview = false }: Props) {
           {index > 0 && <Button c={c} label="이전" disabled={busy} onPress={() => pager.current?.goTo(index - 1)} />}
           {index < last ? (
             <Button c={c} label={index === last - 1 ? '내 계획 보기' : '다음'} tone="primary" style={s.flex}
-              disabled={busy || answers[index] === undefined} onPress={() => pager.current?.goTo(index + 1)} />
+              disabled={busy || missing === index || answers[index] === undefined} onPress={() => {
+                Keyboard.dismiss();
+                pager.current?.goTo(index + 1);
+              }} />
           ) : (
             <Button c={c} label={!plan ? '남은 질문에 답하기' : preview ? '설정으로 돌아가기' : busy ? '저장 중…' : '이 계획으로 시작'}
               tone="primary" style={s.flex} disabled={busy} onPress={() => {
@@ -128,6 +149,7 @@ const s = StyleSheet.create({
   intro: { gap: 10 },
   title: { fontSize: 34, fontWeight: '800', letterSpacing: -1 },
   options: { gap: 9 },
+  customGoal: { gap: 6 },
   option: { minHeight: 54, borderWidth: 1, borderRadius: 15, paddingHorizontal: 14, paddingVertical: 10,
     flexDirection: 'row', alignItems: 'center', gap: 12 },
   optionLabel: { flex: 1, fontWeight: '700' },

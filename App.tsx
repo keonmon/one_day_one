@@ -6,13 +6,13 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   completeChallenge, createChallenge, deleteChallenge, getChallengeOrder, getOnboardingComplete, getOnboardingDraft, getPrimaryChallengeId, listAllRecords,
-  listChallengeReminders, listChallenges, saveRecord, seedDemoData,
+  getThemePreference, listChallenges, saveRecord, seedDemoData,
   setChallengeOrder, setChallengePlan, setOnboardingComplete, setPrimaryChallengeId, setTarget,
 } from './src/data/database';
-import { applyRecordOutcome, canEditDate, canRecordChallengeToday, dayNumber, localDateKey,
+import { applyRecordOutcome, canEditDate, canRecordChallengeToday, dayNumber, localDateKey, nextChallengeTarget, upcomingChallengeGoal,
   type Challenge, type ChallengePlan, type DashboardPeriod, type DayRecord,
 } from './src/domain/challenge';
-import { cancelChallengeReminders, getReminderPermission, openReminderPermission, scheduleDailyReminder } from './src/services/reminders';
+import { getReminderPermission, openReminderPermission, reconcileReminderSchedule } from './src/services/reminders';
 import type { ReminderPermission } from './src/services/reminderPermission';
 import { useAdMob } from './src/services/adMob';
 import { AdSpace } from './src/components/AdSpace';
@@ -65,6 +65,7 @@ function AppContent() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewOnboarding, setPreviewOnboarding] = useState(false);
   const [permission, setPermission] = useState<ReminderPermission>('checking');
+  const [reminderSyncFailed, setReminderSyncFailed] = useState(false);
   const [period, setPeriod] = useState<DashboardPeriod>('all');
   const [dashboardStatus, setDashboardStatus] = useState<DashboardStatus>('all');
   const [dashboardCalendar, setDashboardCalendar] = useState(false);
@@ -96,9 +97,12 @@ function AppContent() {
   const translate = useRef(new Animated.Value(0)).current;
   const ads = useAdMob(onboarded === true && !previewOnboarding);
   const reduceMotion = useReducedMotion();
-  const { isDark, targetPalette, palette: c, toggleTheme } = useThemeTransition(reduceMotion);
+  const { isDark, targetPalette, palette: c, restoreTheme, toggleTheme } = useThemeTransition(reduceMotion);
   const detail = screen.type === 'detail' ? items.find(item => item.id === screen.id) : undefined;
   const goal = items.find(item => item.id === goalId);
+  const nextGoal = goal && upcomingChallengeGoal(goal, today);
+  const goalDayUnrecorded = goal?.status === 'active' && dayNumber(goal.startDate, today) === goal.targetDays &&
+    !records[goal.id]?.some(day => day.date === today);
   const recordOutcome = record && records[record.id]?.find(day => day.date === record.date)?.outcome;
   const pledgePlan = items.find(item => item.id === pledgeId)?.plan;
   const fromDashboard = screen.type === 'detail' && screen.fromDashboard;
@@ -115,6 +119,7 @@ function AppContent() {
   const resumeOnboarding = items.length === 0 && onboardingDraft;
   const calendarHidden = screen.type !== 'calendar' || settingsOpen;
   const dashboardHidden = screen.type !== 'dashboard' || settingsOpen;
+  const currentFeedback = !calendarHidden && !menuOpen && savedFeedback?.challengeId === calendarSelectedId ? savedFeedback : null;
   const calendarInert = useWebInert(calendarHidden);
   const dashboardInert = useWebInert(dashboardHidden);
   const detailsInert = useWebInert(settingsOpen);
@@ -122,6 +127,9 @@ function AppContent() {
   const clearFeedback = useCallback((key: number) => {
     setSavedFeedback(current => current?.key === key ? null : current);
   }, []);
+  useEffect(() => {
+    if (savedFeedback && !currentFeedback) clearFeedback(savedFeedback.key);
+  }, [savedFeedback, currentFeedback, clearFeedback]);
 
   const load = useCallback(async (preferred?: number) => {
     const [challenges, allRecords, savedPrimary, order] = await Promise.all([
@@ -144,22 +152,39 @@ function AppContent() {
     setCalendarStatus(selected?.status ?? 'active');
   }, []);
 
+  const syncReminders = useCallback(async () => {
+    try {
+      await reconcileReminderSchedule();
+      setReminderSyncFailed(false);
+      return true;
+    } catch {
+      setReminderSyncFailed(true);
+      return false;
+    }
+  }, []);
+
   const initialize = useCallback(() => {
     setNotice('');
-    Promise.all([load(), getOnboardingComplete(), getOnboardingDraft()])
-      .then(([, completed, draft]) => { setOnboardingDraft(draft); setOnboarded(completed); })
+    Promise.all([load(), getOnboardingComplete(), getOnboardingDraft(), getThemePreference()])
+      .then(([, completed, draft, darkMode]) => {
+        restoreTheme(darkMode);
+        setOnboardingDraft(draft);
+        setOnboarded(completed);
+        void syncReminders();
+      })
       .catch(() => setNotice('저장된 데이터를 불러오지 못했어요.'));
-  }, [load]);
+  }, [load, restoreTheme, syncReminders]);
   useEffect(initialize, [initialize]);
   const refreshPermission = useCallback(async (request = false) => {
     const generation = ++permissionRequest.current;
     try {
       const value = await (request ? openReminderPermission() : getReminderPermission());
       if (generation === permissionRequest.current) setPermission(value);
+      if (request && value === 'granted') void syncReminders();
     } catch {
       if (generation === permissionRequest.current) setPermission('error');
     }
-  }, []);
+  }, [syncReminders]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const updateDate = () => {
@@ -172,11 +197,11 @@ function AppContent() {
     updateDate();
     void refreshPermission();
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') { updateDate(); void refreshPermission(); }
+      if (state === 'active') { updateDate(); void refreshPermission(); void syncReminders(); }
       else clearTimeout(timer);
     });
     return () => { subscription.remove(); clearTimeout(timer); };
-  }, [refreshPermission]);
+  }, [refreshPermission, syncReminders]);
 
   const returnToCalendar = useCallback(() => {
     if (navigation.current) return;
@@ -376,16 +401,9 @@ function AppContent() {
     }
     setDashboardCalendar(false);
     setScreen(CALENDAR);
-    if (Platform.OS === 'web' || drafts.length === 0) return;
-    try {
-      const reminders = await listChallengeReminders(id);
-      for (const reminder of reminders) {
-        if (!await scheduleDailyReminder(id, reminder.id, title, reminder.time, reminder.message)) {
-          setNotice('챌린지는 저장됐어요. 알림을 받으려면 기기에서 알림을 허용해 주세요.');
-          break;
-        }
-      }
-    } catch { setNotice('챌린지는 저장됐지만 기기 알림을 예약하지 못했어요.'); }
+    if (drafts.length > 0 && !await syncReminders()) {
+      setNotice('챌린지는 저장됐어요. 설정에서 알림 예약을 다시 시도해 주세요.');
+    }
   }
 
   async function finishOnboarding(plan?: OnboardingPlan, start = false) {
@@ -411,36 +429,30 @@ function AppContent() {
     setItems(current => current.map(item => item.id === id ? { ...item, plan } : item));
   }
   async function remove(challenge: Challenge) {
-    await cancelChallengeReminders(challenge.id, challenge.title);
     await deleteChallenge(challenge.id);
-    await load();
+    await load().catch(() => setNotice('챌린지는 삭제됐어요. 앱을 다시 열어 목록을 갱신해 주세요.'));
     setScreen(CALENDAR);
+    if (!await syncReminders()) setNotice('챌린지는 삭제됐어요. 설정에서 알림 정리를 다시 시도해 주세요.');
   }
   async function applyGoal(challenge: Challenge, action: 'finish' | 'advance') {
     if (goalLock.current || dayNumber(challenge.startDate, localDateKey()) < challenge.targetDays) return;
-    if (action === 'advance' && challenge.targetDays === 90) return;
+    const target = nextChallengeTarget(challenge.targetDays);
+    if (action === 'advance' && !target) return;
     const preferred = screen.type === 'calendar' || challenge.id === calendarSelectedId ? challenge.id : calendarSelectedId ?? undefined;
     goalLock.current = true;
     setGoalBusy(true);
     setGoalError('');
     try {
       if (action === 'finish') {
-        await cancelChallengeReminders(challenge.id, challenge.title);
         await completeChallenge(challenge.id);
-      } else {
-        const target = challenge.targetDays === 30 ? 60 : 90;
+      } else if (target) {
         await setTarget(challenge.id, target);
-        if (permission === 'granted' && dayNumber(challenge.startDate, localDateKey()) <= target) {
-          try {
-            const reminders = await listChallengeReminders(challenge.id);
-            for (const reminder of reminders.filter(row => row.enabled)) {
-              await scheduleDailyReminder(challenge.id, reminder.id, challenge.title, reminder.time, reminder.message);
-            }
-          } catch { setNotice('다음 목표는 시작됐어요. 상세에서 알림 예약을 확인해 주세요.'); }
-        }
       }
       setGoalId(null);
       await load(preferred).catch(() => setNotice('목표는 저장됐지만 화면을 갱신하지 못했어요. 앱을 다시 열어 주세요.'));
+      void syncReminders().then(synced => {
+        if (!synced) setNotice('목표는 저장됐어요. 설정에서 알림 갱신을 다시 시도해 주세요.');
+      });
     } catch { setGoalError('목표를 저장하지 못했어요. 다시 시도해 주세요.'); }
     finally { goalLock.current = false; setGoalBusy(false); }
   }
@@ -470,7 +482,8 @@ function AppContent() {
               <ActionPressable accessibilityRole="button" accessibilityLabel="ONE DAY ONE 홈" onPress={goHome} style={s.home}>
                 <Text numberOfLines={1} style={[s.brand, { color: c.ink }]}>ONE DAY ONE</Text>
               </ActionPressable>
-              <ThemeToggle c={c} isDark={isDark} reduceMotion={reduceMotion} onPress={toggleTheme} />
+              <ThemeToggle c={c} isDark={isDark} reduceMotion={reduceMotion}
+                onPress={() => toggleTheme(() => setNotice('화면 모드를 저장하지 못했어요.'))} />
             </View>
             <View style={s.screenBody}>
               <View ref={calendarInert} style={s.calendarLayer} pointerEvents={calendarHidden ? 'none' : 'auto'}
@@ -531,8 +544,8 @@ function AppContent() {
                         <ChallengeCalendar key={item.id} c={!calendarHidden && item.id === calendarSelectedId ? c : targetPalette}
                           challenge={item} records={records[item.id] ?? EMPTY_RECORDS}
                           today={today} primary={item.id === primaryId} onPrimary={makePrimary} onDetails={openDetails} onRecord={openRecord}
-                          reduceMotion={reduceMotion}
-                          feedbackKey={savedFeedback?.challengeId === item.id && savedFeedback.date === today ? savedFeedback.key : undefined}
+                          reduceMotion={reduceMotion} compact={width <= 370}
+                          feedbackKey={currentFeedback?.challengeId === item.id && currentFeedback.date === today ? currentFeedback.key : undefined}
                           onGoal={openGoal} onTodayRecord={openTodayRecord} onPlan={openPlan} />
                       ))}
                     </Pager>}
@@ -592,11 +605,12 @@ function AppContent() {
                 <View style={[s.detail, { backgroundColor: c.bg, zIndex: 2 }]}>
                   <View style={styles.toolbar}><Button c={c} label="뒤로" icon="chevron-left" onPress={() => setSettingsOpen(false)} /></View>
                   <Settings c={c} permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
+                    reminderSyncFailed={reminderSyncFailed} onReminderSync={syncReminders}
                     onAdPrivacy={ads.openPrivacyOptions}
                     onPreview={() => setPreviewOnboarding(true)} onSeed={SHOW_DEMO ? seed : undefined} />
                 </View>
               )}
-              {savedFeedback && <RecordFeedback key={savedFeedback.key} feedback={savedFeedback}
+              {currentFeedback && <RecordFeedback key={currentFeedback.key} feedback={currentFeedback}
                 reduceMotion={reduceMotion} onFinish={clearFeedback} />}
             </View>
             {!!notice && (
@@ -618,33 +632,40 @@ function AppContent() {
                 onDashboard={() => { setMenuOpen(false); openOverview(); }}
                 onSettings={() => { setMenuOpen(false); openSettings(); }} />
             )}
-            {goal && (
-              <Modal visible transparent animationType="fade" onRequestClose={() => { if (!goalBusy) setGoalId(null); }}>
-                <View style={[s.scrim, { backgroundColor: c.overlay }]}>
-                  <Panel c={c} style={s.record}>
-                    <Text style={[styles.section, { color: c.ink }]}>{goal.targetDays}일 목표 {goal.status === 'completed' ? '완료' : '도달'}</Text>
-                    <Text style={[styles.bodyText, { color: c.muted }]}>{goal.title}을 이어온 시간은 모두 기록에 남아요. 다음 걸음은 편한 때에 골라도 좋아요.</Text>
-                    {goal.targetDays < 90 && <Button c={c} label={`${goal.targetDays + 30}일에 도전`} icon="chevron-right" tone="primary"
-                      disabled={goalBusy} onPress={() => void applyGoal(goal, 'advance')} />}
-                    {goal.status !== 'completed' && <Button c={c} label="여기까지 마무리" icon="check"
-                      disabled={goalBusy} onPress={() => void applyGoal(goal, 'finish')} />}
-                    {!!goalError && <Text style={{ color: c.danger }}>{goalError}</Text>}
-                    <Button c={c} label="닫기" disabled={goalBusy} onPress={() => setGoalId(null)} />
-                  </Panel>
-                </View>
-              </Modal>
-            )}
           </>
         )}
-        {(record || pledgePlan) && (
+        {(goal || record || pledgePlan) && (
           <Modal visible transparent animationType="fade" onRequestClose={() => {
+            if (goal) { if (!goalBusy) setGoalId(null); return; }
             if (!recordBusy) { setRecord(null); setPledgeId(null); }
           }}>
             <View style={[s.scrim, { backgroundColor: c.overlay }]}>
-              <Pressable accessibilityLabel={record ? '기록 창 닫기' : '다짐 창 닫기'} onPress={() => {
+              {!goal && <Pressable accessibilityLabel={record ? '기록 창 닫기' : '다짐 창 닫기'} onPress={() => {
                 if (!recordBusy) { setRecord(null); setPledgeId(null); }
-              }} style={StyleSheet.absoluteFill} />
-              {record ? <Panel c={c} style={s.record}>
+              }} style={StyleSheet.absoluteFill} />}
+              {goal ? <Panel c={c} style={s.record}>
+                <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
+                  {goal.targetDays}일 목표 {goal.status === 'completed' ? '완료' : '도달'}
+                </Text>
+                <Text style={[styles.bodyText, { color: c.muted }]}>{goal.title} 챌린지에서 남긴 기록은 그대로 보관돼요.</Text>
+                {nextGoal && <>
+                  <Text style={[styles.caption, { color: c.muted }]}>
+                    첫 시작일부터 누적 {nextGoal.targetDays}일 · 목표일 {nextGoal.goalDate}
+                    {nextGoal.remainingDays > 0 ? ` · 남은 기간 ${nextGoal.remainingDays}일` : ' · 목표일 지남'}
+                  </Text>
+                  <Button c={c} label={`${nextGoal.targetDays}일 목표로 이어가기`} icon="chevron-right" tone="primary"
+                    disabled={goalBusy} onPress={() => void applyGoal(goal, 'advance')} />
+                </>}
+                {goalDayUnrecorded && <>
+                  <Text style={[styles.caption, { color: c.muted }]}>마지막 날의 기록이 비어 있어요. 오늘이 지나면 미기록으로 집계돼요.</Text>
+                  <Button c={c} label="오늘 기록하기" icon="edit" disabled={goalBusy}
+                    onPress={() => { setGoalId(null); openTodayRecord(goal.id); }} />
+                </>}
+                {goal.status !== 'completed' && <Button c={c} label={goalDayUnrecorded ? '기록 없이 마무리' : '여기까지 마무리'} icon="check"
+                  disabled={goalBusy} onPress={() => void applyGoal(goal, 'finish')} />}
+                {!!goalError && <Text accessibilityLiveRegion="polite" style={{ color: c.danger }}>{goalError}</Text>}
+                <Button c={c} label="닫기" disabled={goalBusy} onPress={() => setGoalId(null)} />
+              </Panel> : record ? <Panel c={c} style={s.record}>
                 <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
                   {recordOutcome ? '기록 수정' : record.date === today ? '오늘의 기록' : '하루 기록'}
                 </Text>

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
+import { setThemePreference } from '../data/database';
 import { dark, light, type Palette } from './ui';
 
 function colorChannels(color: string) {
@@ -28,6 +29,24 @@ export function useThemeTransition(reduceMotion: boolean) {
   const [isDark, setIsDark] = useState(false);
   const [progress, setProgress] = useState(0);
   const transition = useRef(new Animated.Value(0)).current;
+  const selection = useRef(false);
+  const pendingSave = useRef(Promise.resolve());
+
+  const restoreTheme = useCallback((darkMode: boolean) => {
+    selection.current = darkMode;
+    transition.setValue(Number(darkMode));
+    setProgress(Number(darkMode));
+    setIsDark(darkMode);
+  }, [transition]);
+
+  function toggleTheme(onSaveError: () => void) {
+    const next = !selection.current;
+    selection.current = next;
+    setIsDark(next);
+    pendingSave.current = pendingSave.current.then(() => setThemePreference(next)).catch(() => {
+      if (selection.current === next) onSaveError();
+    });
+  }
 
   useEffect(() => {
     const listener = transition.addListener(({ value }) => setProgress(value));
@@ -47,6 +66,6 @@ export function useThemeTransition(reduceMotion: boolean) {
   const targetPalette = isDark ? dark : light;
   return {
     isDark, targetPalette, palette: reduceMotion ? targetPalette : blendPalette(progress),
-    toggleTheme: () => setIsDark(current => !current),
+    restoreTheme, toggleTheme,
   };
 }

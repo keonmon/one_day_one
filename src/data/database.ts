@@ -35,8 +35,23 @@ export function database() {
       await db.runAsync('INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)', EVALUATION_COPY_KEY, 'true');
     }
     return db;
+  }).catch(error => {
+    pending = undefined;
+    throw error;
   });
   return pending;
+}
+
+export async function getThemePreference() {
+  const row = await (await database()).getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', 'theme');
+  return row?.value === 'dark';
+}
+
+export async function setThemePreference(isDark: boolean) {
+  await (await database()).runAsync(
+    'INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+    'theme', isDark ? 'dark' : 'light',
+  );
 }
 export async function listEvaluations(): Promise<Evaluation[]> {
   const db = await database();

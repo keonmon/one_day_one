@@ -19,13 +19,13 @@ const DAY_APPEARANCE = {
 } satisfies Record<string, { label: string; icon: IconName; cellColor: keyof Palette; background: keyof Palette; legendColor: keyof Palette }>;
 
 export const ChallengeCalendar = memo(function ChallengeCalendar({
-  c, challenge, records, today, primary, onPrimary, onDetails, onRecord, onGoal, onTodayRecord, onPlan, feedbackKey, reduceMotion,
+  c, challenge, records, today, primary, onPrimary, onDetails, onRecord, onGoal, onTodayRecord, onPlan, feedbackKey, reduceMotion, compact,
 }: {
   c: Palette; challenge: Challenge; records: DayRecord[]; today: string; primary: boolean;
   onPrimary: (id: number) => void; onDetails: (id: number) => void; onRecord: (id: number, date: string) => void;
   onGoal: (id: number) => void; onTodayRecord: (id: number) => void;
   onPlan: (id: number) => void;
-  feedbackKey?: number; reduceMotion: boolean;
+  feedbackKey?: number; reduceMotion: boolean; compact: boolean;
 }) {
   const scroller = useRef<ScrollViewInstance>(null);
   const initial = useRef('');
@@ -35,6 +35,7 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
   const [jumpDirection, setJumpDirection] = useState<'up' | 'down' | null>(null);
   const jumpProgress = useRef(new Animated.Value(0)).current;
   const showJump = jumpDirection !== null;
+  const separateActions = compact && Boolean(challenge.plan);
   const stats = React.useMemo(() => challengeStats(challenge, records, today), [challenge, records, today]);
   const unrecordedDays = stats.denominator - stats.recorded;
   const outcomes = React.useMemo(() => new Map(records.map(record => [record.date, record.outcome])), [records]);
@@ -80,16 +81,18 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
   return (
     <View style={s.page}>
       <WarmPanel c={c} style={s.summary}>
-        <View style={s.summaryHeader}>
+        <View style={[s.summaryHeader, separateActions && s.stackedHeader]}>
           <View style={s.heading}>
             <ChallengeStar c={c} primary={!completed && primary}
               onSelect={completed ? undefined : () => onPrimary(challenge.id)} />
             <Text numberOfLines={2} accessibilityRole="header" style={[styles.section, s.title, { color: c.ink }]}>{challenge.title}</Text>
           </View>
-          {challenge.plan && <Button c={c} label="내 다짐" icon="bookmark" iconSize={15} tone="outline"
-            style={s.summaryButton} onPress={() => onPlan(challenge.id)} />}
-          <Button c={c} label="상세" icon="chevron-right" iconSize={15} tone="outline"
-            style={s.summaryButton} onPress={() => onDetails(challenge.id)} />
+          <View style={[s.summaryActions, separateActions && s.stackedActions]}>
+            {challenge.plan && <Button c={c} label="내 다짐" icon="bookmark" iconSize={15} tone="outline"
+              style={s.summaryButton} onPress={() => onPlan(challenge.id)} />}
+            <Button c={c} label="상세" icon="chevron-right" iconSize={15} tone="outline"
+              style={s.summaryButton} onPress={() => onDetails(challenge.id)} />
+          </View>
         </View>
         {canRecordToday && (
           <View style={[styles.row, s.today, { borderColor: c.line }]}>
@@ -145,15 +148,21 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
             const isToday = date === today;
             const appearance = DAY_APPEARANCE[outcome ?? (date > today ? 'future' : 'unrecorded')];
             const color = isToday && !outcome ? c.accent : c[appearance.cellColor];
-            const dayLabel = `${isToday ? '오늘, ' : ''}${index + 1}일 차, ${appearance.label}`;
+            const shortDate = date.slice(5).split('-').map(Number).join('/');
+            const dayLabel = `${isToday ? '오늘, ' : ''}${index + 1}일 차, ${date}, ${isToday && !outcome ? '아직 기록 전' : appearance.label}`;
             const cell = (
               <View style={[s.cell, { backgroundColor: c[appearance.background],
-                borderColor: isToday ? c.accent : c.line, borderWidth: isToday ? 2 : 1 }]}>
+                borderColor: editable ? c.accent : c.line, borderWidth: isToday ? 2 : editable ? 1.5 : 1 }]}>
                 <View style={s.cellContent}>
                   <Text style={[s.number, { color }]}>{index + 1}</Text>
                   <Icon name={appearance.icon} color={color} size={13} />
                 </View>
-                {isToday && <Text style={[s.todayLabel, { color }]}>오늘</Text>}
+                <Text numberOfLines={1} style={[s.dateLabel, { color }, isToday && s.todayLabel]}>
+                  {isToday ? `오늘 ${shortDate}` : shortDate}
+                </Text>
+                {editable && <View style={[s.editBadge, { backgroundColor: c.accent, borderColor: c.bg }]}>
+                  <Icon name="edit" color={c.onAccent} size={10} />
+                </View>}
               </View>
             );
             return editable ? (
@@ -178,6 +187,10 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
             <Text style={[styles.caption, { color: c.ink }]}>{label}</Text>
           </View>
         ))}
+        <View style={s.legendItem}>
+          <Icon name="edit" color={c.accent} size={14} />
+          <Text style={[styles.caption, { color: c.ink }]}>기록·수정 가능</Text>
+        </View>
       </View>
     </View>
   );
@@ -187,7 +200,10 @@ const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0, paddingHorizontal: 16, gap: 4 },
   summary: { gap: 8, padding: 12 },
   summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stackedHeader: { flexDirection: 'column', alignItems: 'stretch' },
   heading: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  summaryActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stackedActions: { alignSelf: 'flex-end' },
   title: { flex: 1, minWidth: 0 },
   summaryButton: { paddingHorizontal: 7, gap: 5 },
   today: { borderTopWidth: 1, paddingTop: 8 },
@@ -199,9 +215,12 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: GRID_TOP, paddingBottom: 6 },
   day: { width: '20%', height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   cell: { width: '86%', maxWidth: 70, height: CELL_HEIGHT, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  editBadge: { position: 'absolute', top: -4, right: -3, width: 16, height: 16, borderRadius: 8, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center' },
   cellContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   number: { fontSize: 16, fontVariant: ['tabular-nums'], fontWeight: '800' },
-  todayLabel: { fontSize: 10, fontWeight: '700' },
+  dateLabel: { fontSize: 10, fontVariant: ['tabular-nums'] },
+  todayLabel: { fontWeight: '700' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 10, rowGap: 3, paddingBottom: 8 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
 });

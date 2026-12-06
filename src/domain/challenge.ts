@@ -16,6 +16,19 @@ export function dayState(ch:Challenge,key:string,records:DayRecord[],today=local
 export function challengeGoalDate(ch: Challenge) {
   return addDays(ch.startDate, ch.targetDays - 1);
 }
+export function nextChallengeTarget(targetDays: Challenge['targetDays']) {
+  return targetDays === 30 ? 60 : targetDays === 60 ? 90 : null;
+}
+
+export function upcomingChallengeGoal(ch: Challenge, today: string) {
+  const targetDays = nextChallengeTarget(ch.targetDays);
+  if (!targetDays) return null;
+  return {
+    targetDays,
+    goalDate: challengeGoalDate({ ...ch, targetDays }),
+    remainingDays: Math.max(0, targetDays - Math.max(ch.targetDays, dayNumber(ch.startDate, today) - 1)),
+  };
+}
 export function canRecordChallengeToday(ch: Challenge, today: string) {
   const day = dayNumber(ch.startDate, today);
   return day >= 1 && day <= ch.targetDays && (ch.status === 'active' || day === ch.targetDays);
@@ -24,7 +37,7 @@ export function challengeStats(ch: Challenge, records: DayRecord[], today = loca
   const elapsed = Math.max(0, Math.min(dayNumber(ch.startDate, today), ch.targetDays));
   const goalDate = challengeGoalDate(ch);
   const outcomes = new Map(records.map(record => [record.date, record.outcome]));
-  const lastDay = ch.status === 'completed' || outcomes.has(today) ? today : addDays(today, -1);
+  const lastDay = outcomes.has(today) ? today : addDays(today, -1);
   const countedThrough = lastDay < goalDate ? lastDay : goalDate;
   const start = periodStart > ch.startDate ? periodStart : ch.startDate;
   const denominator = Math.max(0, dayNumber(start, countedThrough));
@@ -46,14 +59,12 @@ export function challengeStats(ch: Challenge, records: DayRecord[], today = loca
   const rate = denominator ? Math.round(successful / denominator * 100) : 0;
   return { elapsed, denominator, successful, recorded, rate, streak, bestStreak, goalDate };
 }
-export function dashboardChallengeStats(ch: Challenge, records: DayRecord[], today: string, period: DashboardPeriod) {
-  const goalDate = challengeGoalDate(ch);
-  const referenceDate = ch.status === 'completed' && goalDate < today ? goalDate : today;
-  const periodStart = period === 'all' ? ch.startDate : addDays(referenceDate, 1 - period);
-  const stats = challengeStats(ch, records, today, periodStart);
-  return { ...stats, referenceDate, periodStart };
+export function dashboardPeriodStart(today: string, period: DashboardPeriod) {
+  return period === 'all' ? undefined : addDays(today, 1 - period);
 }
-export const canEditDate=(key:string,today=localDateKey())=>key<=today&&key>=addDays(today,-5);
+export function canEditDate(key: string, today = localDateKey()) {
+  return key <= today && key >= addDays(today, -4);
+}
 
 export const NO_RECORDS_LABEL = '아직 기록 없음';
 export const SUCCESS_RATE_BASIS = '지난 미기록일도 성공률 집계에 포함돼요.';

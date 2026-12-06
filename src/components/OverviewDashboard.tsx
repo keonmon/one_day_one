@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { evaluationFor, type Evaluation } from '../content/evaluations';
 import { listEvaluations } from '../data/database';
-import { dashboardChallengeStats, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successRateBasis, type Challenge, type DashboardPeriod, type DayRecord } from '../domain/challenge';
+import { challengeStats, dashboardPeriodStart, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successRateBasis, type Challenge, type DashboardPeriod, type DayRecord } from '../domain/challenge';
 import { Icon } from './Icon';
 import { ActionPressable, Button, Panel, styles, WarmPanel, type Palette } from './ui';
 
@@ -40,6 +40,12 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [evaluationError, setEvaluationError] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const scroller = useRef<ScrollViewInstance>(null);
+  function choosePeriod(next: DashboardPeriod) {
+    if (next === period) return;
+    scroller.current?.scrollTo({ y: 0, animated: false });
+    onPeriod(next);
+  }
   useEffect(() => {
     let active = true;
     listEvaluations()
@@ -48,16 +54,19 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
     return () => { active = false; };
   }, []);
 
+  const periodStart = dashboardPeriodStart(today, period);
   const historyRows = useMemo(() =>
     items.map(challenge => ({
       challenge,
-      history: dashboardChallengeStats(challenge, records[challenge.id] ?? [], today, 'all'),
+      history: challengeStats(challenge, records[challenge.id] ?? [], today),
     })),
   [items, records, today]);
-  const rows = useMemo(() => historyRows.map(row => ({
-    ...row,
-    stats: period === 'all' ? row.history : dashboardChallengeStats(row.challenge, records[row.challenge.id] ?? [], today, period),
-  })), [historyRows, period, records, today]);
+  const rows = useMemo(() => historyRows
+    .filter(({ challenge, history }) => !periodStart || (challenge.startDate <= today && history.goalDate >= periodStart))
+    .map(row => ({
+      ...row,
+      stats: periodStart ? challengeStats(row.challenge, records[row.challenge.id] ?? [], today, periodStart) : row.history,
+    })), [historyRows, periodStart, records, today]);
   const visibleRows = rows.filter(({ challenge }) => status === 'all' || challenge.status === status);
   const total = rows.reduce((sum, { stats, history }) => ({
     successes: sum.successes + stats.successful,
@@ -74,25 +83,33 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
   const evaluation = evaluationFor(evaluations, total.recorded, total.days, total.successes);
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={styles.body} stickyHeaderIndices={rows.length > 0 ? [1] : undefined}>
-      <Text accessibilityRole="header" style={[styles.title, s.title, { color: c.ink }]}>전체 기록</Text>
-      {rows.length > 0 && (
-        <View style={[s.periodBar, { backgroundColor: c.bg }]}>
-          <DashboardFilters c={c} label="전체 기록 집계 기간" options={PERIOD_FILTERS} value={period} onChange={onPeriod} />
-        </View>
-      )}
-      {!rows.length ? (
+    <View style={s.scroll}>
+      <View style={[s.header, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
+        <Text accessibilityRole="header" style={[styles.title, s.title, { color: c.ink }]}>전체 기록</Text>
+        {items.length > 0 && (
+          <View style={s.periodBar}>
+            <DashboardFilters c={c} label="전체 기록 집계 기간" options={PERIOD_FILTERS} value={period} onChange={choosePeriod} />
+            {periodStart && <Text style={[styles.caption, { color: c.muted }]}>{periodStart} ~ {today}</Text>}
+          </View>
+        )}
+      </View>
+      <ScrollView ref={scroller} style={s.scroll} contentContainerStyle={styles.body}>
+      {!items.length ? (
         <Panel c={c}>
           <Text style={[styles.section, { color: c.ink }]}>첫 걸음을 기다리고 있어요</Text>
           <Text style={[styles.bodyText, { color: c.muted }]}>챌린지를 만들고 하루를 남기면 여기에 나만의 흐름이 보여요.</Text>
           <Button c={c} label="새로운 챌린지" icon="plus" tone="primary" onPress={onCreate} />
         </Panel>
+      ) : !rows.length ? (
+        <Panel c={c}>
+          <Text style={[styles.section, { color: c.ink }]}>이 기간에 해당하는 챌린지가 없어요</Text>
+          <Button c={c} label="전체 기간 보기" onPress={() => choosePeriod('all')} />
+        </Panel>
       ) : (
         <>
           <WarmPanel c={c}>
-            <Text style={[styles.section, { color: c.ink }]}>걸어온 날들</Text>
-            <Text style={[styles.caption, { color: c.muted }]}>챌린지 {items.length}개{total.days ? ` · ${successRateBasis({ successful: total.successes, denominator: total.days })}` : ''}</Text>
-            {period !== 'all' && <Text style={[styles.caption, { color: c.muted }]}>진행 중은 오늘, 완료는 종료일 기준</Text>}
+            <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>모든 챌린지 요약</Text>
+            <Text style={[styles.caption, { color: c.muted }]}>챌린지 {rows.length}개{total.days ? ` · ${successRateBasis({ successful: total.successes, denominator: total.days })}` : ''}</Text>
             <View style={styles.wrap}>
               <Metric c={c} label="전체 성공률" value={rate === null ? NO_RECORDS_LABEL : `${rate}%`} />
               <Metric c={c} label="기록률" value={total.days ? `${Math.round(100 * total.recorded / total.days)}%` : NO_RECORDS_LABEL} />
@@ -107,7 +124,7 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
                 <Metric c={c} label="최고 연속 성공 평균" value={total.withHistory ? `${(total.sumBest / total.withHistory).toFixed(1)}일` : '—'} />
               </View>
               <Text style={[styles.caption, { color: c.muted }]}>
-                성공률과 기록률은 선택 기간으로 계산해요. 평균은 챌린지마다 같은 비중이에요. 진행 중이면 오늘부터, 완료했다면 마지막 목표일부터 거슬러 계산해요. 누적 기록과 최고 연속 성공은 전체 기록을 기준으로 표시해요.
+                선택 기간과 겹치는 챌린지를 집계해요. 성공률과 기록률은 기간 안의 기록으로 계산하고, 평균은 챌린지마다 같은 비중이에요. 누적 기록과 최고 연속 성공은 해당 챌린지의 전체 기록을 기준으로 표시해요.
               </Text>
               <Text style={[styles.caption, { color: c.muted }]}>
                 평가는 기록 0일, 1~2일, 기록률 50% 미만을 먼저 구분해요. 그다음 성공률 40%, 65%, 85%, 95%를 기준으로 단계를 나눠요.
@@ -115,11 +132,13 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
             </>}
             {evaluationError && <Text style={[styles.caption, { color: c.muted }]}>평가 문구를 불러오지 못했어요.</Text>}
           </WarmPanel>
-          <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>챌린지별 요약</Text>
-          <DashboardFilters c={c} label="챌린지 상태 필터" options={STATUS_FILTERS} value={status} onChange={onStatus} />
-          {status !== 'all' && <Text style={[styles.caption, { color: c.muted }]}>아래 목록만 필터링돼요.</Text>}
+          <View style={s.listHeader}>
+            <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>챌린지별 요약</Text>
+            <DashboardFilters c={c} label="챌린지별 요약 상태 필터" options={STATUS_FILTERS} value={status} onChange={onStatus} />
+          </View>
           {visibleRows.length === 0 && <Panel c={c}>
-            <Text style={[styles.bodyText, { color: c.muted }]}>{status === 'active' ? '진행 중인 챌린지가 없어요.' : '완료한 챌린지가 아직 없어요.'}</Text>
+            <Text style={[styles.bodyText, { color: c.muted }]}>{status === 'active' ? '이 기간에 진행 중인 챌린지가 없어요.' : '이 기간에 완료 상태인 챌린지가 없어요.'}</Text>
+            <Button c={c} label="모든 상태 보기" onPress={() => onStatus('all')} />
           </Panel>}
           {visibleRows.map(({ challenge, stats, history }) => {
             const assessment = evaluationFor(evaluations, stats.recorded, stats.denominator, stats.successful);
@@ -151,16 +170,14 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
                     <Text style={[styles.bodyText, { color: c.ink }]}>{challenge.plan.response}</Text>
                   </View>
                 )}
-                {!stats.denominator && period !== 'all' && stats.periodStart > stats.goalDate && (
-                  <Text style={[styles.caption, { color: c.muted }]}>선택 기간이 목표일 이후예요. ‘전체’에서 기록을 볼 수 있어요.</Text>
-                )}
                 {assessment && <Assessment c={c} evaluation={assessment} />}
               </Panel>
             );
           })}
         </>
       )}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -186,7 +203,9 @@ const s = StyleSheet.create({
   scroll: { flex: 1, minHeight: 0 },
   metric: { flexBasis: '45%', flexGrow: 1, minWidth: 0, paddingVertical: 4 },
   title: { lineHeight: 36 },
-  periodBar: { paddingBottom: 16 },
+  header: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 12, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  periodBar: { gap: 6 },
+  listHeader: { gap: 8 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   filterButton: { width: 76, borderWidth: 1, borderRadius: 14, paddingHorizontal: 5 },
   name: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', gap: 7, alignItems: 'center',

@@ -54,6 +54,13 @@ function persist(data = store()) {
 export async function getOnboardingComplete() {
   return store().settings.onboarding_complete === 'true';
 }
+export async function getThemePreference() {
+  return store().settings.theme === 'dark';
+}
+export async function setThemePreference(isDark: boolean) {
+  const data = store();
+  persist({ ...data, settings: { ...data.settings, theme: isDark ? 'dark' : 'light' } });
+}
 export async function listEvaluations(): Promise<Evaluation[]> {
   const data = store();
   if (!data.settings[EVALUATION_COPY_KEY]) {

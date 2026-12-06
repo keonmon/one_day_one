@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import React, { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 export type PagerHandle = { goTo: (index: number, animated?: boolean) => void };
@@ -35,6 +35,13 @@ export const Pager = forwardRef<PagerHandle, {
   const [height, setHeight] = useState(0);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
 
+  const activate = useCallback((index: number) => {
+    if (index === current.current) return;
+    current.current = index;
+    setActiveIndex(index);
+    onPage(index);
+  }, [onPage]);
+
   const align = (index: number) => scroll.current?.scrollTo({ x: index * width, animated: false });
   useLayoutEffect(() => {
     if (readyWidth.current > 0 && readyWidth.current !== width) align(current.current);
@@ -45,11 +52,13 @@ export const Pager = forwardRef<PagerHandle, {
     goTo(index, animated = Math.abs(index - current.current) <= 1) {
       if (!hasContent.current || !scroll.current) {
         pending.current = index;
+        activate(index);
         return;
       }
       scroll.current.scrollTo({ x: index * width, animated });
+      if (!animated) activate(index);
     },
-  }), [width]);
+  }), [width, activate]);
 
   return (
     <View style={s.viewport} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
@@ -67,11 +76,7 @@ export const Pager = forwardRef<PagerHandle, {
         }}
         onScroll={event => {
           const index = Math.max(0, Math.min(children.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
-          if (index !== current.current) {
-            current.current = index;
-            setActiveIndex(index);
-            onPage(index);
-          }
+          activate(index);
         }}
       >
         {children.map((child, index) => <PagerPage key={child.key} child={child} width={width} height={height} active={index === activeIndex} />)}

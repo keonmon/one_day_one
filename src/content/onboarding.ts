@@ -42,10 +42,15 @@ export const ONBOARDING_QUESTIONS = [
   },
 ] as const;
 
-export function buildOnboardingPlan(answers: Record<number, number>): OnboardingPlan | null {
+export function needsOnboardingTitle(option: number) {
+  return ONBOARDING_GOALS[option]?.category === '나만의 챌린지';
+}
+
+export function buildOnboardingPlan(answers: Record<number, number>, customTitle: string): OnboardingPlan | null {
   const goal = ONBOARDING_GOALS[answers[0]];
   const reason = ONBOARDING_QUESTIONS[1].options[answers[1]];
   const response = planResponse(answers[2], answers[3]);
+  const title = needsOnboardingTitle(answers[0]) ? customTitle.trim() : goal?.title;
   if (!goal || !reason || !response) return null;
-  return { goal, reason, response };
+  return title ? { goal: { category: goal.category, title }, reason, response } : null;
 }

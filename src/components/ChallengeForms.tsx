@@ -4,11 +4,11 @@ import {
   addChallengeReminder, deleteChallengeReminder, listChallengeReminders, setReminderEnabled,
   updateChallengeReminder, type ChallengeReminder,
 } from '../data/database';
-import { challengeStats, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successRateBasis, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import { addDays, challengeStats, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successRateBasis, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
 import { PLAN_ACTIONS, PLAN_REASONS, PLAN_SITUATIONS, planChoices, planResponse } from '../content/challengePlans';
 import { onboardingTitle, type OnboardingPlan } from '../content/onboarding';
 import type { ReminderPermission } from '../services/reminderPermission';
-import { cancelReminderNotification, DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds, scheduleDailyReminder } from '../services/reminders';
+import { DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds, reconcileReminderSchedule } from '../services/reminders';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, ChallengeStar, Panel, styles, WarmPanel, type Palette } from './ui';
 
@@ -238,7 +238,11 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
   const [scheduled, setScheduled] = useState<Set<number> | null>(null);
   const running = useRef(true);
   const stats = challengeStats(challenge, records, today);
-  const canSchedule = permission === 'granted' && challenge.status === 'active';
+  const finalWeek = challenge.status === 'completed'
+    ? challengeStats(challenge, records, today, addDays(stats.goalDate, -6))
+    : undefined;
+  const goalPassed = stats.goalDate < today;
+  const canSchedule = permission === 'granted' && challenge.status === 'active' && !goalPassed;
 
   useEffect(() => {
     let active = true;
@@ -270,13 +274,10 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
     setReminders(rows);
     return rows;
   }
-  async function syncDevice(reminder: ChallengeReminder, enabled: boolean) {
+  async function syncDevice() {
     if (Platform.OS === 'web') return;
     try {
-      if (!enabled) await cancelReminderNotification(reminder.id, challenge.title);
-      else if (!await scheduleDailyReminder(challenge.id, reminder.id, challenge.title, reminder.time, reminder.message)) {
-        setNotice('설정은 저장됐어요. 기기에서 알림을 허용해 주세요.');
-      }
+      await reconcileReminderSchedule();
     } catch {
       setNotice('설정은 저장됐지만 기기 알림을 갱신하지 못했어요.');
     } finally {
@@ -288,16 +289,11 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
     if (!draft.message.trim()) return setNotice('알림 문구를 입력해 주세요.');
     if (reminders.some(row => row.id !== draft.id && row.time === draft.time)) return setNotice('이미 등록된 시간이에요.');
     void run(async () => {
-      const current = reminders.find(row => row.id === draft.id);
       if (draft.id === undefined) await addChallengeReminder(challenge.id, draft.time, draft.message);
       else await updateChallengeReminder(draft.id, draft.time, draft.message);
-      const rows = await reload();
+      await reload();
       setDraft(null);
-      const saved = rows.find(row => row.time === draft.time);
-      if (saved?.enabled) {
-        if (current?.enabled) await syncDevice(current, false);
-        await syncDevice(saved, true);
-      }
+      await syncDevice();
     });
   }
 
@@ -331,6 +327,7 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
           </Panel>
         ))}
       </View>
+      {finalWeek && <Text style={[styles.caption, { color: c.muted }]}>종료 전 7일 · {successRateBasis(finalWeek)}</Text>}
       {challenge.status === 'active' && (
         <Text style={[styles.caption, { color: c.muted }]}>{stats.elapsed}일 차 · 목표일 {stats.goalDate}</Text>
       )}
@@ -360,6 +357,9 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
         {permission === 'granted' && challenge.status === 'completed' && (
           <Text style={[styles.caption, { color: c.muted }]}>이 챌린지의 알림은 잠시 쉬어갑니다.</Text>
         )}
+        {permission === 'granted' && challenge.status === 'active' && goalPassed && (
+          <Text style={[styles.caption, { color: c.muted }]}>목표일이 지나 알림 예약이 끝났어요.</Text>
+        )}
         {!busy && reminders.length === 0 && <Text style={[styles.caption, { color: c.muted }]}>아직 알림이 없어요. 필요할 때 추가할 수 있어요.</Text>}
         {reminders.map(row => (
           <View key={row.id} style={[s.formRow, { borderColor: c.line }]}>
@@ -370,12 +370,13 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
                 trackColor={{ true: c.accent, false: c.line }} onValueChange={enabled => void run(async () => {
                   await setReminderEnabled(row.id, enabled);
                   await reload();
-                  await syncDevice(row, enabled);
+                  await syncDevice();
                 })} />
             </View>
             <Text style={[styles.caption, { color: c.muted }]}>
               {!row.enabled ? (scheduled?.has(row.id) ? '기기 예약이 남아 있어요' : '예약 꺼짐')
                 : challenge.status === 'completed' ? '완료로 예약 중지'
+                : goalPassed ? '목표일로 예약 종료'
                 : permission !== 'granted' ? '예약 불가 · 권한 확인 필요'
                 : !scheduled ? '예약 상태 확인 중 또는 확인 실패'
                 : scheduled.has(row.id) ? '기기 예약 확인됨' : '기기에서 예약되지 않음'}
@@ -384,13 +385,13 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
             <View style={styles.wrap}>
               <Button c={c} label="수정" icon="edit" disabled={busy || !canSchedule} onPress={() => setDraft({ id: row.id, time: row.time, message: row.message })} />
               {canSchedule && row.enabled && scheduled && !scheduled.has(row.id) && (
-                <Button c={c} label="예약 다시 시도" icon="refresh" disabled={busy} onPress={() => void run(() => syncDevice(row, true))} />
+                <Button c={c} label="예약 다시 시도" icon="refresh" disabled={busy} onPress={() => void run(syncDevice)} />
               )}
               <Button c={c} label="삭제" tone="danger" disabled={busy || !canSchedule} onPress={() => void run(async () => {
                 await deleteChallengeReminder(row.id);
                 await reload();
                 if (draft?.id === row.id) setDraft(null);
-                await syncDevice(row, false);
+                await syncDevice();
               })} />
             </View>
           </View>
