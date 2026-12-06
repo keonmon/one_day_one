@@ -3,14 +3,28 @@ set -euo pipefail
 umask 077
 export ANDROID_KEYSTORE_FILE="$(mktemp "$RUNNER_TEMP/onedayone-keystore.XXXXXXXX")"
 trap 'rm -f -- "$ANDROID_KEYSTORE_FILE"' EXIT
-printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"; then
+  echo '::error::ANDROID_KEYSTORE_BASE64 is not valid Base64.'
+  exit 1
+fi
 unset ANDROID_KEYSTORE_BASE64
 export LANG=C.UTF-8
 fingerprint() {
-  sed -nE 's/.*(SHA256: |SHA-256 digest: )([[:xdigit:]:]+).*/\2/p' | tr -d ':' | tr '[:upper:]' '[:lower:]'
+  sed -nE 's/.*(SHA256:|SHA-256 digest:)[[:space:]]*([[:xdigit:]:]+).*/\2/p' | tr -d ':' | tr '[:upper:]' '[:lower:]'
 }
-expected="$(keytool -J-Duser.language=en -list -v -keystore "$ANDROID_KEYSTORE_FILE" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD | fingerprint)"
-test -n "$expected"
+if ! report="$(keytool -J-Duser.language=en -list -v -keystore "$ANDROID_KEYSTORE_FILE" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1)"; then
+  case "$report" in
+    *'does not exist'*) echo '::error::ANDROID_KEY_ALIAS does not exist in the uploaded keystore.' ;;
+    *'password was incorrect'*|*'password was tampered'*) echo '::error::ANDROID_KEYSTORE_PASSWORD does not unlock the uploaded keystore.' ;;
+    *) echo '::error::Could not open the uploaded keystore. Check ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD.' ;;
+  esac
+  exit 1
+fi
+expected="$(printf '%s\n' "$report" | fingerprint)"
+if [[ -z "$expected" ]]; then
+  echo '::error::The signing certificate SHA-256 fingerprint could not be read.'
+  exit 1
+fi
 
 if [[ "$ANDROID_BUILD_PROFILE" == preview ]]; then
   task=:app:assembleRelease
