@@ -27,6 +27,7 @@ import { Pager, useWebInert, type PagerHandle } from './src/components/Pager';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
 import { canReorderChallenges, ReorderableChallenges } from './src/components/ReorderableChallenges';
 import { Settings } from './src/components/Settings';
+import { SplashOverlay } from './src/components/SplashOverlay';
 import { ActionPressable, AddChallengeButton, Button, Panel, styles, ThemeToggle, WarmPanel } from './src/components/ui';
 import { useReducedMotion } from './src/components/useReducedMotion';
 import { useThemeTransition } from './src/components/useThemeTransition';
@@ -58,6 +59,10 @@ export default function App() {
 }
 
 function AppContent() {
+  const [launchVisible, setLaunchVisible] = useState(true);
+  const [initialLoadFinished, setInitialLoadFinished] = useState(false);
+  const finishLaunch = useCallback(() => setLaunchVisible(false), []);
+  const launchInert = useWebInert(launchVisible);
   const [screen, setScreen] = useState<Screen>(CALENDAR);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsedMenuSections, setCollapsedMenuSections] = useState({ active: false, completed: true });
@@ -172,7 +177,8 @@ function AppContent() {
         setOnboarded(completed);
         void syncReminders();
       })
-      .catch(() => setNotice('저장된 데이터를 불러오지 못했어요.'));
+      .catch(() => setNotice('저장된 데이터를 불러오지 못했어요.'))
+      .finally(() => setInitialLoadFinished(true));
   }, [load, restoreTheme, syncReminders]);
   useEffect(initialize, [initialize]);
   const refreshPermission = useCallback(async (request = false) => {
@@ -464,9 +470,10 @@ function AppContent() {
   let nameNumber = 1;
   while (items.some(item => item.title === `챌린지${nameNumber}`)) nameNumber++;
 
-  return (
-    <SafeAreaView style={[s.safe, { backgroundColor: c.bg }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+  const content = (
+    <SafeAreaView ref={launchInert} style={[s.safe, { backgroundColor: c.bg }]}
+      aria-hidden={launchVisible} accessibilityElementsHidden={launchVisible}
+      importantForAccessibility={launchVisible ? 'no-hide-descendants' : 'auto'}>
       <View style={styles.frame} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
         {onboarded === null ? (
           <View style={s.center}>
@@ -695,6 +702,15 @@ function AppContent() {
         )}
       </View>
     </SafeAreaView>
+  );
+
+  return (
+    <View style={s.safe}>
+      <StatusBar barStyle={!launchVisible && isDark ? 'light-content' : 'dark-content'} />
+      {content}
+      {launchVisible && <SplashOverlay ready={initialLoadFinished && width > 0}
+        reduceMotion={reduceMotion} onFinish={finishLaunch} />}
+    </View>
   );
 }
 

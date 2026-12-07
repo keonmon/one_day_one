@@ -23,6 +23,15 @@
         "backgroundColor": "#FFF2E5"
       }
     },
-    "plugins": ["expo-sqlite", "expo-notifications", "@react-native-community/datetimepicker"]
+    "plugins": [
+      ["expo-splash-screen", {
+        "backgroundColor": "#FFF2E5",
+        "image": "./assets/splash-brand.png",
+        "imageWidth": 150
+      }],
+      "expo-sqlite",
+      "expo-notifications",
+      "@react-native-community/datetimepicker"
+    ]
   }
 }
