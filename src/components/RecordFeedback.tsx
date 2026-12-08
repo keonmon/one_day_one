@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { impactAsync, ImpactFeedbackStyle } from 'expo-haptics';
 import { Animated, AppState, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import type { DayRecord } from '../domain/challenge';
+import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics';
 import { Icon } from './Icon';
-import { FIRST_CONFETTI_BURST_MS, RecordConfetti } from './RecordConfetti';
+import { CONFETTI_BURST_TIMES_MS, RecordConfetti } from './RecordConfetti';
 import { ActionPressable, styles, type Palette } from './ui';
 
 type Outcome = DayRecord['outcome'];
@@ -21,12 +21,12 @@ export type SavedRecordFeedback = {
 const useNativeDriver = Platform.OS !== 'web';
 const feedbackDuration = 5000;
 const firstHeartStart = 0.035;
-const confettiHaptics = [{ at: FIRST_CONFETTI_BURST_MS, strength: ImpactFeedbackStyle.Medium }];
+const confettiHaptics = CONFETTI_BURST_TIMES_MS.map(at => ({ at, strength: 0.72, duration: 36 }));
 const heartRiseMs = Math.round(firstHeartStart * feedbackDuration);
 const heartHaptics = [
-  { at: heartRiseMs, strength: ImpactFeedbackStyle.Heavy },
-  { at: heartRiseMs + 73, strength: ImpactFeedbackStyle.Medium },
-  { at: heartRiseMs + 129, strength: ImpactFeedbackStyle.Light },
+  { at: heartRiseMs, strength: 0.78, duration: 42 },
+  { at: heartRiseMs + 73, strength: 0.68, duration: 34 },
+  { at: heartRiseMs + 129, strength: 0.58, duration: 27 },
 ];
 const prism = require('../../assets/ui-effects/record-prism.png');
 const heartColors = ['#ed769f', '#e35c91', '#f19bb2', '#b36ab5', '#ffabc0'];
@@ -127,9 +127,10 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
     });
     show?.start();
     const haptics = show && Platform.OS !== 'web' ? (success ? confettiHaptics : heartHaptics) : [];
-    const hapticTimers = haptics.map(({ at, strength }) =>
+    if (haptics.length && AppState.currentState === 'active') prepareRecordHaptics();
+    const hapticTimers = haptics.map(({ at, strength, duration }) =>
       setTimeout(() => {
-        if (AppState.currentState === 'active') void impactAsync(strength).catch(() => {});
+        if (AppState.currentState === 'active') void playRecordPulse(strength, duration);
       }, at),
     );
     const timer = setTimeout(() => onFinish(feedback.key), feedbackDuration);

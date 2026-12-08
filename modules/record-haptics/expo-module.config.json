@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["RecordHapticsModule"] },
+  "android": { "modules": ["expo.modules.recordhaptics.RecordHapticsModule"] }
+}
