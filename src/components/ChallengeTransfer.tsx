@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getLastChallengeExport, importChallenge, listChallengeReminders, listRecords, setLastChallengeExport } from '../data/database';
+import { getLastChallengeExport, getLastChallengeImport, importChallenge, listChallengeReminders, listRecords, setLastChallengeExport } from '../data/database';
 import { localDateKey, type Challenge } from '../domain/challenge';
 import { readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferChallenge } from '../domain/challengeTransfer';
 import { openGoogleDrive, pickChallengeFile, saveChallengeFile, type TransferLocation } from '../services/challengeTransferFiles';
@@ -14,27 +14,37 @@ type ImportResult = { title: string; status: 'added' | 'skipped' | 'failed'; not
 export function ChallengeTransfer({ c, items, onImported }: { c: Palette; items: Challenge[]; onImported: () => Promise<void> }) {
   const [mode, setMode] = useState<Mode>();
   const [exportedOn, setExportedOn] = useState<string>();
+  const [importedOn, setImportedOn] = useState<string>();
   useEffect(() => {
     let mounted = true;
-    getLastChallengeExport().then(date => { if (mounted) setExportedOn(date); }).catch(() => {});
+    Promise.allSettled([getLastChallengeExport(), getLastChallengeImport()]).then(([exported, imported]) => {
+      if (!mounted) return;
+      if (exported.status === 'fulfilled') setExportedOn(exported.value);
+      if (imported.status === 'fulfilled') setImportedOn(imported.value);
+    });
     return () => { mounted = false; };
   }, []);
 
   return <Panel c={c}>
-    <Text style={[styles.section, { color: c.ink }]}>챌린지 파일</Text>
-    <View style={styles.wrap}>
-      <Button c={c} label="내보내기" disabled={!items.length} onPress={() => setMode('export')} />
-      {!!exportedOn && <Text style={[styles.caption, { color: c.muted }]}>마지막 내보내기 {exportedOn}</Text>}
+    <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>데이터 내보내기/가져오기</Text>
+    <View style={s.transferActions}>
+      <View style={s.transferAction}>
+        <Button c={c} label="내보내기" disabled={!items.length} onPress={() => setMode('export')} />
+        <Text style={[styles.caption, s.history, { color: c.muted }]}>최근 내보낸 날짜{'\n'}{exportedOn ?? '기록 없음'}</Text>
+      </View>
+      <View style={s.transferAction}>
+        <Button c={c} label="가져오기" onPress={() => setMode('import')} />
+        <Text style={[styles.caption, s.history, { color: c.muted }]}>최근 가져온 날짜{'\n'}{importedOn ?? '기록 없음'}</Text>
+      </View>
     </View>
-    <Button c={c} label="가져오기" onPress={() => setMode('import')} />
     {mode && <TransferDialog c={c} mode={mode} items={items} onClose={() => setMode(undefined)}
-      onExported={setExportedOn} onImported={onImported} />}
+      onExported={setExportedOn} onImported={async date => { setImportedOn(date); await onImported(); }} />}
   </Panel>;
 }
 
 function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
   c: Palette; mode: Mode; items: Challenge[]; onClose: () => void;
-  onExported: (date: string) => void; onImported: () => Promise<void>;
+  onExported: (date: string) => void; onImported: (date: string) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<number[]>([]);
   const [rows, setRows] = useState<ImportRow[]>([]);
@@ -110,6 +120,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
 
   async function saveSelection() {
     const summary: ImportResult[] = [];
+    let lastAddedOn: string | undefined;
     for (const row of rows) {
       const title = row.title.trim() || row.challenge.title;
       if (!row.selected) {
@@ -117,15 +128,17 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
         continue;
       }
       try {
-        const added = await importChallenge(row.challenge, title, localDateKey());
+        const date = localDateKey();
+        const added = await importChallenge(row.challenge, title, date);
+        if (added) lastAddedOn = date;
         summary.push(added ? { title, status: 'added' } : { title, status: 'skipped', note: '같은 이름이 있음' });
       } catch {
         summary.push({ title, status: 'failed', note: '저장 실패' });
       }
     }
     setResults(summary);
-    if (summary.some(item => item.status === 'added')) {
-      try { await onImported(); }
+    if (lastAddedOn) {
+      try { await onImported(lastAddedOn); }
       catch { setNotice('파일 내용은 저장됐어요. 목록이 갱신되지 않으면 앱을 다시 열어 주세요.'); }
     }
   }
@@ -160,14 +173,30 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
               })}
             </>}
             {!exporting && !rows.length && <Text style={[styles.bodyText, { color: c.muted }]}>ONE DAY ONE에서 내보낸 파일을 골라 주세요. 가져오기 전에 기록 수와 챌린지 이름을 확인할 수 있어요.</Text>}
-            {!drivePending && (exporting || !rows.length) && <>
-              <View style={styles.wrap}>
-                <Button c={c} label={exporting ? '기기로 내보내기' : '기기에서 선택'}
-                  disabled={busy || (exporting && !selected.length)} pressed={location === 'device'} onPress={() => setLocation('device')} />
-                <Button c={c} label={exporting ? '외부로 내보내기 (클라우드)' : '외부에서 선택 (클라우드)'}
-                  disabled={busy || (exporting && !selected.length)} pressed={location === 'cloud'} onPress={() => setLocation('cloud')} />
-              </View>
-              {exporting && location === 'cloud' ? <Panel c={c}>
+            {!exporting && !rows.length && <>
+              <Button c={c} label="기기에서 파일 선택" disabled={busy} onPress={() => void run(() => openPicker('device'))} />
+              {Platform.OS === 'web' ? <Panel c={c}>
+                <Text style={[styles.caption, { color: c.muted }]}>클라우드에서 JSON 파일을 다운로드한 뒤 위의 ‘기기에서 파일 선택’을 눌러 주세요.</Text>
+                <View style={s.transferActions}>
+                  <Button c={c} style={s.transferAction} label="Google Drive 열기" disabled={busy}
+                    onPress={() => void run(() => Linking.openURL('https://drive.google.com/drive/my-drive'))} />
+                  <Button c={c} style={s.transferAction} label="iCloud Drive 열기" disabled={busy}
+                    onPress={() => void run(() => Linking.openURL('https://www.icloud.com/iclouddrive/'))} />
+                </View>
+              </Panel> : <Panel c={c}>
+                <Text style={[styles.caption, { color: c.muted }]}>{Platform.OS === 'android'
+                  ? '파일 선택 창의 ☰ 메뉴에서 Drive를 선택해 주세요. Drive가 보이지 않으면 Drive 앱에서 파일을 다운로드한 뒤 기기에서 선택할 수 있어요.'
+                  : '파일 선택 창의 ‘둘러보기 → 위치’에서 iCloud Drive를 선택해 주세요. iCloud Drive가 보이지 않으면 기기의 iCloud 설정을 확인해 주세요.'}</Text>
+                <Button c={c} label={Platform.OS === 'android' ? 'Google Drive 파일 선택' : 'iCloud Drive 파일 선택'}
+                  disabled={busy} onPress={() => void run(() => openPicker('cloud'))} />
+              </Panel>}
+            </>}
+            {exporting && !drivePending && <>
+              <Button c={c} label="기기로 내보내기" disabled={busy || !selected.length}
+                pressed={location === 'device'} onPress={() => setLocation('device')} />
+              <Button c={c} label="외부로 내보내기 (클라우드)" disabled={busy || !selected.length}
+                pressed={location === 'cloud'} onPress={() => setLocation('cloud')} />
+              {location === 'cloud' ? <Panel c={c}>
                 {Platform.OS === 'android' && <>
                   <Text style={[styles.bodyText, { color: c.muted }]}>Google Drive에 파일을 전달해요. Drive에서 폴더를 고르고 저장해 주세요.</Text>
                   <Button c={c} label="Google Drive" tone="primary" disabled={busy || !selected.length}
@@ -180,11 +209,9 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
                 </>}
                 {Platform.OS === 'web' && <Text style={[styles.bodyText, { color: c.muted }]}>Google Drive와 iCloud로 내보내려면 휴대폰 앱에서 이용해 주세요.</Text>}
               </Panel> : location && <Panel c={c}>
-                <Text style={[styles.bodyText, { color: c.muted }]}>{location === 'cloud'
-                  ? `파일 선택 창에서 클라우드 서비스를 열어 ${exporting ? '저장할 위치' : '가져올 파일'}를 골라 주세요.`
-                  : exporting ? `선택한 위치 아래 ‘${TRANSFER_FOLDER}’ 폴더에 저장해요.` : '파일 선택 창에서 내 기기의 가져올 파일을 골라 주세요.'}</Text>
-                <Button c={c} label={exporting ? '저장 위치 열기' : '파일 선택 창 열기'} tone="primary"
-                  disabled={busy || (exporting && !selected.length)} onPress={() => void run(() => openPicker(location))} />
+                <Text style={[styles.bodyText, { color: c.muted }]}>선택한 위치 아래 ‘{TRANSFER_FOLDER}’ 폴더에 저장해요.</Text>
+                <Button c={c} label="저장 위치 열기" tone="primary"
+                  disabled={busy || !selected.length} onPress={() => void run(() => openPicker('device'))} />
               </Panel>}
             </>}
             {drivePending && <Panel c={c}>
@@ -242,6 +269,9 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
 }
 
 const s = StyleSheet.create({
+  transferActions: { flexDirection: 'row', gap: 8 },
+  transferAction: { flex: 1, minWidth: 0, gap: 6 },
+  history: { textAlign: 'center' },
   checkboxRow: {
     minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', gap: 12,

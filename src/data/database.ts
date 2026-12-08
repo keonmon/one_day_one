@@ -22,6 +22,8 @@ export function database() {
       CREATE TABLE IF NOT EXISTS challenge_reminders(id INTEGER PRIMARY KEY AUTOINCREMENT,challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,time TEXT NOT NULL,message TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS challenge_plans(challenge_id INTEGER PRIMARY KEY REFERENCES challenges(id) ON DELETE CASCADE,reason TEXT NOT NULL,response TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS challenge_imports(challenge_id INTEGER PRIMARY KEY REFERENCES challenges(id) ON DELETE CASCADE,imported_on TEXT NOT NULL);
+      INSERT OR IGNORE INTO app_settings(key,value)
+        SELECT 'last_challenge_import',MAX(imported_on) FROM challenge_imports HAVING COUNT(*) > 0;
       INSERT INTO challenge_reminders(challenge_id,time,message,enabled)
         SELECT c.id,c.reminder_time,'${DEFAULT_REMINDER_MESSAGE}',c.reminder_enabled FROM challenges c
         WHERE NOT EXISTS(SELECT 1 FROM app_settings WHERE key='challenge_reminders_migrated')
@@ -138,6 +140,11 @@ export async function setLastChallengeExport(date: string) {
   await (await database()).runAsync("INSERT INTO app_settings(key,value) VALUES('last_challenge_export',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", date);
 }
 
+export async function getLastChallengeImport() {
+  const row = await (await database()).getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='last_challenge_import'");
+  return row?.value;
+}
+
 export async function importChallenge(challenge: TransferChallenge, title: string, importedOn: string) {
   const db = await database();
   let added = false;
@@ -161,6 +168,7 @@ export async function importChallenge(challenge: TransferChallenge, title: strin
       await tx.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,?)',
         id, reminder.time, reminder.message, Number(reminder.enabled));
     }
+    await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('last_challenge_import',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", importedOn);
     added = true;
   });
   return added;

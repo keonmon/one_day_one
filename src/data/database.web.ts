@@ -40,6 +40,10 @@ function store(): WebStore {
     try {
       const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
       state = saved ? { ...emptyStore(), ...JSON.parse(saved) } : emptyStore();
+      if (state?.settings && !state.settings.last_challenge_import && Array.isArray(state.challenges)) {
+        const latest = state.challenges.reduce((date, item) => item?.importedOn && item.importedOn > date ? item.importedOn : date, '');
+        if (latest) state.settings.last_challenge_import = latest;
+      }
     } catch {
       state = emptyStore();
     }
@@ -132,6 +136,10 @@ export async function setLastChallengeExport(date: string) {
   persist({ ...data, settings: { ...data.settings, last_challenge_export: date } });
 }
 
+export async function getLastChallengeImport() {
+  return store().settings.last_challenge_import;
+}
+
 export async function importChallenge(challenge: TransferChallenge, title: string, importedOn: string) {
   const data = store();
   if (data.challenges.some(item => transferTitleKey(item.title) === transferTitleKey(title))) return false;
@@ -141,6 +149,7 @@ export async function importChallenge(challenge: TransferChallenge, title: strin
   const first = reminders.filter(item => item.enabled).sort((a, b) => a.time.localeCompare(b.time))[0];
   persist({
     ...data,
+    settings: { ...data.settings, last_challenge_import: importedOn },
     challenges: [...data.challenges, {
       ...fields, id, title: title.trim(), importedOn, reminderEnabled: Boolean(first), reminderTime: first?.time ?? '20:00',
     }],

@@ -13,20 +13,20 @@ export function SplashOverlay({ ready, reduceMotion, onFinish }: {
   reduceMotion: boolean;
   onFinish: () => void;
 }) {
-  const [laidOut, setLaidOut] = useState(false);
+  const [width, setWidth] = useState(0);
   const [brandLoaded, setBrandLoaded] = useState(false);
   const [nativeHidden, setNativeHidden] = useState(false);
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!laidOut || !brandLoaded) return;
+    if (!width || !brandLoaded || nativeHidden) return;
     const frame = requestAnimationFrame(() => {
       try { hideLaunchScreen(); }
       finally { setNativeHidden(true); }
     });
     return () => cancelAnimationFrame(frame);
-  }, [laidOut, brandLoaded]);
+  }, [width, brandLoaded, nativeHidden]);
 
   useEffect(() => {
     if (!nativeHidden) return;
@@ -53,28 +53,34 @@ export function SplashOverlay({ ready, reduceMotion, onFinish }: {
   const wash = progress.interpolate({ inputRange: [0, 0.63, 1], outputRange: [1, 1, 0] });
   const sharpBrand = progress.interpolate({ inputRange: [0, 0.06, 0.38, 1], outputRange: [1, 1, 0, 0] });
   const softBrand = progress.interpolate({ inputRange: [0, 0.05, 0.38, 0.65, 1], outputRange: [0, 0, 1, 0.84, 0] });
+  const translateX = progress.interpolate({
+    inputRange: [0, 0.4, 0.7, 1], outputRange: [0, -width * 0.19, -width * 0.46, -width],
+  });
 
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      onLayout={() => setLaidOut(true)} style={styles.overlay}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: wash }]}>
-        <Image source={DISSOLVE} resizeMode="stretch" fadeDuration={0} style={styles.fill} />
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.background, { opacity: background }]} />
-      <View style={styles.brand}>
-        {!reduceMotion && <Animated.View style={[StyleSheet.absoluteFill, { opacity: softBrand }]}>
-          <Image source={BRAND} blurRadius={14} resizeMethod="resize" fadeDuration={0} style={styles.fill} />
-        </Animated.View>}
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: sharpBrand }]}>
-          <Image source={BRAND} style={styles.fill} fadeDuration={0} onLoadEnd={() => setBrandLoaded(true)} />
+      onLayout={event => setWidth(event.nativeEvent.layout.width)} style={styles.overlay}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.center, { transform: [{ translateX }] }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: wash }]}>
+          <Image source={DISSOLVE} resizeMode="stretch" fadeDuration={0} style={styles.fill} />
         </Animated.View>
-      </View>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.background, { opacity: background }]} />
+        <View style={styles.brand}>
+          {!reduceMotion && <Animated.View style={[StyleSheet.absoluteFill, { opacity: softBrand }]}>
+            <Image source={BRAND} blurRadius={14} resizeMethod="resize" fadeDuration={0} style={styles.fill} />
+          </Animated.View>}
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: sharpBrand }]}>
+            <Image source={BRAND} style={styles.fill} fadeDuration={0} onLoadEnd={() => setBrandLoaded(true)} />
+          </Animated.View>
+        </View>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFill, zIndex: 100, alignItems: 'center', justifyContent: 'center' },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 100, overflow: 'hidden' },
+  center: { alignItems: 'center', justifyContent: 'center' },
   background: { backgroundColor: BACKGROUND },
   brand: { width: 150, height: 150 },
   fill: { width: '100%', height: '100%' },

@@ -1,4 +1,5 @@
 import { Directory, File } from 'expo-file-system';
+import { getDocumentAsync } from 'expo-document-picker';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 import { MAX_TRANSFER_BYTES, TRANSFER_FOLDER, TRANSFER_MIME } from '../domain/challengeTransfer';
@@ -37,6 +38,18 @@ export async function openGoogleDrive(name: string, text: string) {
 }
 
 export async function pickChallengeFile(location: TransferLocation) {
+  if (location === 'cloud') {
+    const result = await getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    if (result.canceled) return undefined;
+    const asset = result.assets[0];
+    const file = new File(asset.uri);
+    try {
+      if ((asset.size ?? file.size) > MAX_TRANSFER_BYTES) throw new Error('파일이 너무 커요. 최대 8MB까지 가져올 수 있어요.');
+      return await file.text();
+    } finally {
+      try { file.delete(); } catch { /* The selected copy is in the app cache. */ }
+    }
+  }
   const pick = await File.pickFileAsync({ initialUri: initialUri(location) });
   if (pick.canceled) return undefined;
   const file = pick.result;
