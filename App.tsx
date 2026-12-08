@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BlurTargetView } from 'expo-blur';
 import {
   ActivityIndicator, Animated, AppState, BackHandler, Modal, PanResponder, Platform,
   Pressable, StatusBar, StyleSheet, Text, View,
@@ -59,6 +60,7 @@ export default function App() {
 }
 
 function AppContent() {
+  const launchBlurTarget = useRef<React.ComponentRef<typeof View>>(null);
   const [launchVisible, setLaunchVisible] = useState(true);
   const [initialLoadFinished, setInitialLoadFinished] = useState(false);
   const finishLaunch = useCallback(() => setLaunchVisible(false), []);
@@ -707,9 +709,9 @@ function AppContent() {
   return (
     <View style={s.safe}>
       <StatusBar barStyle={!launchVisible && isDark ? 'light-content' : 'dark-content'} />
-      {content}
+      <BlurTargetView ref={launchBlurTarget} style={s.safe}>{content}</BlurTargetView>
       {launchVisible && <SplashOverlay ready={initialLoadFinished && width > 0}
-        reduceMotion={reduceMotion} onFinish={finishLaunch} />}
+        reduceMotion={reduceMotion} blurTarget={launchBlurTarget} dark={isDark} onFinish={finishLaunch} />}
     </View>
   );
 }
