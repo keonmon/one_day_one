@@ -38,32 +38,38 @@ function ForegroundBanner({ banner, screen, covered }: { banner: Banner; screen:
 }
 
 function BannerSlot({ banner, screen, visible, resumes }: { banner: Banner; screen: string; visible: boolean; resumes: number }) {
-  const [loaded, setLoaded] = useState(false);
+  const [visit, setVisit] = useState({ screen, id: 0 });
+  const [loadedVisit, setLoadedVisit] = useState<number>();
   const [settledRequests, setSettledRequests] = useState(0);
   const ad = useRef<React.ComponentRef<Banner['Component']>>(null);
   // Mounting the SDK banner starts the first request automatically.
   const pending = useRef(true);
-  const lastRequest = useRef({ screen, resumes });
+  const lastRequest = useRef({ visitId: visit.id, resumes });
+
+  // A return to the same screen is a new visit, even if the previous ad is still loading.
+  if (visit.screen !== screen) setVisit({ screen, id: visit.id + 1 });
+  const visitId = visit.id;
+  const loaded = loadedVisit === visitId;
 
   useEffect(() => {
     if (!visible || pending.current) return;
     function request() {
       if (AppState.currentState !== 'active' || !ad.current || pending.current) return;
       pending.current = true;
-      lastRequest.current = { screen, resumes };
+      lastRequest.current = { visitId, resumes };
       ad.current.load();
     }
-    if (lastRequest.current.screen !== screen || lastRequest.current.resumes !== resumes) {
+    if (lastRequest.current.visitId !== visitId || lastRequest.current.resumes !== resumes) {
       request();
       return;
     }
     const timer = setTimeout(request, REFRESH_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [settledRequests, screen, visible, resumes]);
+  }, [settledRequests, visitId, visible, resumes]);
 
   function settleRequest(success: boolean) {
     pending.current = false;
-    setLoaded(success);
+    setLoadedVisit(success ? lastRequest.current.visitId : undefined);
     setSettledRequests(count => count + 1);
   }
 

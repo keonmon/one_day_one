@@ -118,8 +118,7 @@ function AppContent() {
   const calendarItems = calendarStatus === 'active' ? activeItems : completedItems;
   const selectedIndex = Math.max(0, calendarItems.findIndex(item => item.id === selectedId));
   const calendarSelectedId = calendarItems[selectedIndex]?.id ?? null;
-  const adScreen = settingsOpen ? 'settings' : screen.type === 'detail' ? `detail:${screen.id}`
-    : screen.type === 'calendar' ? `calendar:${calendarStatus}:${calendarSelectedId ?? ''}` : screen.type;
+  const adScreen = settingsOpen ? 'settings' : screen.type;
   const canReorderCalendar = canReorderChallenges(calendarItems, primaryId);
   const chipControls = Number(calendarStatus === 'active') + Number(calendarEditing);
   const chipListWidth = width - CHIP_ROW_INSET * 2 - chipControls * (CHIP_CONTROL_WIDTH + CHIP_CONTROL_GAP);
