@@ -12,7 +12,7 @@ const paperShapes = [
   'triangle', 'ribbon', 'twist', 'square', 'circle', 'oval', 'ribbon', 'pill',
 ] as const;
 const particlesPerBurst = 72;
-const firstBurstDelayMs = 175;
+export const FIRST_CONFETTI_BURST_MS = 175;
 const burstIntervalMs = 150;
 const releaseSpreadMs = 30;
 const launchFadeMs = 20;
@@ -41,7 +41,7 @@ function makeBursts(durationMs: number) {
   const firstEmoji = Math.floor(Math.random() * emojis.length);
 
   return layout.map(({ origin, from, to }, burst) => {
-    const burstStartMs = firstBurstDelayMs + burst * burstIntervalMs;
+    const burstStartMs = FIRST_CONFETTI_BURST_MS + burst * burstIntervalMs;
     return Array.from({ length: particlesPerBurst }, (_, index) => {
       // Spread pieces into lanes so even a random burst reaches the edges.
       const lane = (index * 11 + burst * 5) % particlesPerBurst;

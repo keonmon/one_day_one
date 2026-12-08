@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { impactAsync, ImpactFeedbackStyle } from 'expo-haptics';
+import { Animated, AppState, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import type { DayRecord } from '../domain/challenge';
 import { Icon } from './Icon';
-import { RecordConfetti } from './RecordConfetti';
+import { FIRST_CONFETTI_BURST_MS, RecordConfetti } from './RecordConfetti';
 import { ActionPressable, styles, type Palette } from './ui';
 
 type Outcome = DayRecord['outcome'];
@@ -19,6 +20,14 @@ export type SavedRecordFeedback = {
 
 const useNativeDriver = Platform.OS !== 'web';
 const feedbackDuration = 5000;
+const firstHeartStart = 0.035;
+const confettiHaptics = [{ at: FIRST_CONFETTI_BURST_MS, strength: ImpactFeedbackStyle.Medium }];
+const heartRiseMs = Math.round(firstHeartStart * feedbackDuration);
+const heartHaptics = [
+  { at: heartRiseMs, strength: ImpactFeedbackStyle.Heavy },
+  { at: heartRiseMs + 73, strength: ImpactFeedbackStyle.Medium },
+  { at: heartRiseMs + 129, strength: ImpactFeedbackStyle.Light },
+];
 const prism = require('../../assets/ui-effects/record-prism.png');
 const heartColors = ['#ed769f', '#e35c91', '#f19bb2', '#b36ab5', '#ffabc0'];
 const focusFade = 'linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent)';
@@ -26,7 +35,7 @@ const webFocus: ViewStyle & { backdropFilter: string; WebkitBackdropFilter: stri
   backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', maskImage: focusFade, WebkitMaskImage: focusFade,
 };
 const hearts = Array.from({ length: 18 }, (_, index) => ({
-  start: 0.035 + (index % 10) * 0.036,
+  start: firstHeartStart + (index % 10) * 0.036,
   end: 0.79 + (index % 8) * 0.029,
   left: `${12 + (index * 17) % 76}%` as const,
   drift: (index * 191 % 65) - 32,
@@ -109,16 +118,27 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
   const progress = useRef(new Animated.Value(reduceMotion ? 0.5 : 0)).current;
   const [area, setArea] = useState<FeedbackArea | null>(null);
   const success = feedback.outcome === 'success';
+  const hasParticleArea = Boolean(area?.width && area.height);
 
   useEffect(() => {
     progress.setValue(reduceMotion ? 0.5 : 0);
-    const show = reduceMotion ? undefined : Animated.timing(progress, {
+    const show = reduceMotion || !hasParticleArea ? undefined : Animated.timing(progress, {
       toValue: 1, duration: feedbackDuration, easing: Easing.linear, useNativeDriver,
     });
     show?.start();
+    const haptics = show && Platform.OS !== 'web' ? (success ? confettiHaptics : heartHaptics) : [];
+    const hapticTimers = haptics.map(({ at, strength }) =>
+      setTimeout(() => {
+        if (AppState.currentState === 'active') void impactAsync(strength).catch(() => {});
+      }, at),
+    );
     const timer = setTimeout(() => onFinish(feedback.key), feedbackDuration);
-    return () => { clearTimeout(timer); show?.stop(); };
-  }, [feedback.key, onFinish, progress, reduceMotion]);
+    return () => {
+      clearTimeout(timer);
+      hapticTimers.forEach(clearTimeout);
+      show?.stop();
+    };
+  }, [feedback.key, hasParticleArea, onFinish, progress, reduceMotion, success]);
 
   const headline = success
     ? feedback.isToday ? '오늘의 한 걸음을 남겼어요' : '해낸 하루를 기록했어요'
