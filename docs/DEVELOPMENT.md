@@ -27,6 +27,8 @@ Android Studio의 SDK와 JDK를 설치한 환경에서 휴대폰을 연결하고
 
 실제 광고를 요청하는 Android 릴리스는 빌드 환경에서 `EXPO_PUBLIC_ADMOB_LIVE_ANDROID=1`을 설정합니다. 출시 전에 AdMob에 스토어 등록정보를 연결하고, 앱 인증과 광고 게재 심사를 진행하며, AdMob의 개인 정보 보호 및 메시지 설정을 확인합니다. 앱은 Google 동의 SDK에서 광고 요청 가능 상태를 확인한 다음 실제 광고를 요청합니다.
 
+앱이 화면 이동, 백그라운드에서 복귀, 60초 간격의 배너 갱신을 직접 처리합니다. SDK의 중복 요청을 막으려면 실제 배너 광고 단위의 [AdMob 자동 갱신](https://support.google.com/admob/answer/3245199)을 끄세요.
+
 ## GitHub Actions Android 빌드
 
 | 워크플로 | 프로필 | Android 앱 ID | 광고 | 결과물 |

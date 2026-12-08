@@ -1,25 +1,80 @@
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
 import type { AdMobState } from '../services/adMob';
 
 const BANNER_WIDTH = 320;
 const BANNER_HEIGHT = 50;
+const REFRESH_INTERVAL_MS = 60_000;
 
-export function AdSpace({ banner, width }: { banner?: AdMobState['banner']; width: number }) {
+export function AdSpace({ banner, width, screen, covered }: {
+  banner?: AdMobState['banner']; width: number; screen: string; covered: boolean;
+}) {
   if (!banner || width < BANNER_WIDTH) return null;
-  return <BannerSlot key={banner.unitId} banner={banner} />;
+  return <ForegroundBanner key={banner.unitId} banner={banner} screen={screen} covered={covered} />;
 }
 
-function BannerSlot({ banner }: { banner: NonNullable<AdMobState['banner']> }) {
+type Banner = NonNullable<AdMobState['banner']>;
+
+function ForegroundBanner({ banner, screen, covered }: { banner: Banner; screen: string; covered: boolean }) {
+  const [activity, setActivity] = useState(() => ({ active: AppState.currentState === 'active', resumes: 0 }));
+  const [started, setStarted] = useState(activity.active && !covered);
+  useEffect(() => {
+    let wasBackgrounded = false;
+    function update(state: typeof AppState.currentState) {
+      const active = state === 'active';
+      if (state === 'background') wasBackgrounded = true;
+      const resumed = active && wasBackgrounded;
+      if (active) wasBackgrounded = false;
+      setActivity(current => ({ active, resumes: current.resumes + Number(resumed) }));
+    }
+    const subscription = AppState.addEventListener('change', update);
+    update(AppState.currentState);
+    return () => subscription.remove();
+  }, []);
+
+  const visible = activity.active && !covered;
+  useEffect(() => { if (visible) setStarted(true); }, [visible]);
+  return started || visible ? <BannerSlot banner={banner} screen={screen} visible={visible} resumes={activity.resumes} /> : null;
+}
+
+function BannerSlot({ banner, screen, visible, resumes }: { banner: Banner; screen: string; visible: boolean; resumes: number }) {
   const [loaded, setLoaded] = useState(false);
+  const [settledRequests, setSettledRequests] = useState(0);
+  const ad = useRef<React.ComponentRef<Banner['Component']>>(null);
+  // Mounting the SDK banner starts the first request automatically.
+  const pending = useRef(true);
+  const lastRequest = useRef({ screen, resumes });
+
+  useEffect(() => {
+    if (!visible || pending.current) return;
+    function request() {
+      if (AppState.currentState !== 'active' || !ad.current || pending.current) return;
+      pending.current = true;
+      lastRequest.current = { screen, resumes };
+      ad.current.load();
+    }
+    if (lastRequest.current.screen !== screen || lastRequest.current.resumes !== resumes) {
+      request();
+      return;
+    }
+    const timer = setTimeout(request, REFRESH_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [settledRequests, screen, visible, resumes]);
+
+  function settleRequest(success: boolean) {
+    pending.current = false;
+    setLoaded(success);
+    setSettledRequests(count => count + 1);
+  }
+
   const { Component, size, unitId } = banner;
   return (
     <View style={[s.slot, { height: loaded ? BANNER_HEIGHT + 12 : 0 }]}
       pointerEvents={loaded ? 'auto' : 'none'} accessibilityElementsHidden={!loaded}
       importantForAccessibility={loaded ? 'auto' : 'no-hide-descendants'}>
       <View style={s.banner}>
-        <Component unitId={unitId} size={size} onAdLoaded={() => setLoaded(true)} onAdFailedToLoad={error => {
-          setLoaded(false);
+        <Component ref={ad} unitId={unitId} size={size} onAdLoaded={() => settleRequest(true)} onAdFailedToLoad={error => {
+          settleRequest(false);
           if (__DEV__) console.warn('AdMob banner load failed', error);
         }} />
       </View>
@@ -28,6 +83,6 @@ function BannerSlot({ banner }: { banner: NonNullable<AdMobState['banner']> }) {
 }
 
 const s = StyleSheet.create({
-  slot: { width: BANNER_WIDTH, alignSelf: 'center', overflow: 'hidden' },
+  slot: { width: BANNER_WIDTH, flexShrink: 0, alignSelf: 'center', overflow: 'hidden' },
   banner: { position: 'absolute', top: 6, left: 0, width: BANNER_WIDTH, height: BANNER_HEIGHT },
 });
