@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing } from 'react-native';
+import { Animated, Appearance, Easing, useColorScheme } from 'react-native';
 import { setThemePreference } from '../data/database';
 import { dark, light, type Palette } from './ui';
 
@@ -26,23 +26,26 @@ function blendPalette(progress: number): Palette {
 }
 
 export function useThemeTransition(reduceMotion: boolean) {
-  const [isDark, setIsDark] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const transition = useRef(new Animated.Value(0)).current;
-  const selection = useRef(false);
+  const systemDark = useColorScheme() === 'dark';
+  const [preference, setPreference] = useState<boolean>();
+  const isDark = preference ?? systemDark;
+  const [progress, setProgress] = useState(() => Number(systemDark));
+  const transition = useRef(new Animated.Value(Number(systemDark))).current;
+  const selection = useRef<boolean | undefined>(undefined);
   const pendingSave = useRef(Promise.resolve());
 
-  const restoreTheme = useCallback((darkMode: boolean) => {
-    selection.current = darkMode;
-    transition.setValue(Number(darkMode));
-    setProgress(Number(darkMode));
-    setIsDark(darkMode);
+  const restoreTheme = useCallback((savedPreference?: boolean) => {
+    selection.current = savedPreference;
+    const initial = Number(savedPreference ?? (Appearance.getColorScheme() === 'dark'));
+    transition.setValue(initial);
+    setProgress(initial);
+    setPreference(savedPreference);
   }, [transition]);
 
   function toggleTheme(onSaveError: () => void) {
-    const next = !selection.current;
+    const next = !(selection.current ?? systemDark);
     selection.current = next;
-    setIsDark(next);
+    setPreference(next);
     pendingSave.current = pendingSave.current.then(() => setThemePreference(next)).catch(() => {
       if (selection.current === next) onSaveError();
     });

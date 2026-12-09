@@ -174,8 +174,8 @@ function AppContent() {
   const initialize = useCallback(() => {
     setNotice('');
     Promise.all([load(), getOnboardingComplete(), getOnboardingDraft(), getThemePreference()])
-      .then(([, completed, draft, darkMode]) => {
-        restoreTheme(darkMode);
+      .then(([, completed, draft, themePreference]) => {
+        restoreTheme(themePreference);
         setOnboardingDraft(draft);
         setOnboarded(completed);
         void syncReminders();

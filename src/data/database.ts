@@ -48,7 +48,8 @@ export function database() {
 
 export async function getThemePreference() {
   const row = await (await database()).getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', 'theme');
-  return row?.value === 'dark';
+  if (row?.value === 'dark') return true;
+  if (row?.value === 'light') return false;
 }
 
 export async function setThemePreference(isDark: boolean) {

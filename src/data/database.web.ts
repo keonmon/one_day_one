@@ -60,7 +60,9 @@ export async function getOnboardingComplete() {
   return store().settings.onboarding_complete === 'true';
 }
 export async function getThemePreference() {
-  return store().settings.theme === 'dark';
+  const theme = store().settings.theme;
+  if (theme === 'dark') return true;
+  if (theme === 'light') return false;
 }
 export async function setThemePreference(isDark: boolean) {
   const data = store();

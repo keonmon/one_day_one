@@ -5,7 +5,7 @@
     "scheme": "onedayone",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "icon": "./assets/icon-light.png",
     "ios": {
