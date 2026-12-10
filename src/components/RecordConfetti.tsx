@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 
 const colors = [
@@ -138,6 +138,34 @@ function PieceShape({ piece }: { piece: Piece }) {
     case 'square':
       return <View style={[fill, { width: size, height: size, borderRadius: 1 }]} />;
   }
+}
+
+const GOAL_CONFETTI_DURATION_MS = 2900;
+
+export function GoalConfetti() {
+  const progress = useRef(new Animated.Value(0)).current;
+  const [area, setArea] = useState<Area>();
+  const [finished, setFinished] = useState(false);
+
+  useEffect(() => {
+    if (!area || finished) return;
+    const animation = Animated.timing(progress, {
+      toValue: 1, duration: GOAL_CONFETTI_DURATION_MS, easing: Easing.linear,
+      useNativeDriver: Platform.OS !== 'web', isInteraction: false,
+    });
+    animation.start(({ finished: completed }) => { if (completed) setFinished(true); });
+    return () => animation.stop();
+  }, [area, finished, progress]);
+
+  if (finished) return null;
+  return (
+    <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}
+      onLayout={({ nativeEvent: { layout: { width, height } } }) => {
+        if (width > 0 && height > 0) setArea(current => current ?? { width, height });
+      }}>
+      {area && <RecordConfetti progress={progress} area={area} durationMs={GOAL_CONFETTI_DURATION_MS} />}
+    </View>
+  );
 }
 
 export function RecordConfetti({ progress, area, durationMs }: { progress: Animated.Value; area: Area; durationMs: number }) {

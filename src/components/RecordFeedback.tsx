@@ -15,11 +15,12 @@ export type SavedRecordFeedback = {
   date: string;
   outcome: Outcome;
   isToday: boolean;
+  successfulDays: number;
   pledge?: string;
 };
 
 const useNativeDriver = Platform.OS !== 'web';
-const feedbackDuration = 5000;
+const feedbackDuration = 3100;
 const firstHeartStart = 0.035;
 const confettiHaptics = CONFETTI_BURST_TIMES_MS.map(at => ({ at, strength: 0.72, duration: 36 }));
 const heartRiseMs = Math.round(firstHeartStart * feedbackDuration);
@@ -142,9 +143,11 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
   }, [feedback.key, hasParticleArea, onFinish, progress, reduceMotion, success]);
 
   const headline = success
-    ? feedback.isToday ? '오늘의 한 걸음을 남겼어요' : '해낸 하루를 기록했어요'
-    : '어려웠던 하루도 남겼어요';
-  const message = feedback.pledge ?? (success ? '해낸 오늘을 기억해요.' : '오늘을 남긴 것도 한 걸음이에요.');
+    ? feedback.isToday ? '오늘도 해냈어요.' : '해낸 하루를 기록했어요.'
+    : feedback.isToday ? '오늘을 기록했어요.' : '어려웠던 하루도 남겼어요.';
+  const message = success
+    ? `지금까지 해낸 날이 ${feedback.successfulDays}일이에요.`
+    : feedback.isToday ? '내일도 여기서 이어갈 수 있어요.' : '하루를 남긴 것도 한 걸음이에요.';
   const focusOpacity = progress.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0] });
 
   return (
@@ -168,7 +171,8 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
           </View>
           <View style={s.feedbackCopy}>
             <Text accessibilityLiveRegion="polite" style={s.feedbackTitle}>{headline}</Text>
-            <Text numberOfLines={2} style={s.feedbackBody}>{message}</Text>
+            <Text style={s.feedbackBody}>{message}</Text>
+            {!!feedback.pledge && <Text numberOfLines={2} style={s.feedbackBody}>{feedback.pledge}</Text>}
           </View>
         </Animated.View>
       </View>

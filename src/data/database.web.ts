@@ -64,9 +64,10 @@ export async function getThemePreference() {
   if (theme === 'dark') return true;
   if (theme === 'light') return false;
 }
-export async function setThemePreference(isDark: boolean) {
+export async function setThemePreference(isDark: boolean | undefined) {
   const data = store();
-  persist({ ...data, settings: { ...data.settings, theme: isDark ? 'dark' : 'light' } });
+  const theme = isDark === undefined ? 'system' : isDark ? 'dark' : 'light';
+  persist({ ...data, settings: { ...data.settings, theme } });
 }
 export async function listEvaluations(): Promise<Evaluation[]> {
   const data = store();

@@ -10,7 +10,7 @@ import {
   getThemePreference, listChallenges, saveRecord, seedDemoData,
   setChallengeOrder, setChallengePlan, setOnboardingComplete, setPrimaryChallengeId, setTarget,
 } from './src/data/database';
-import { applyRecordOutcome, canEditDate, canRecordChallengeToday, dayNumber, localDateKey, nextChallengeTarget, upcomingChallengeGoal,
+import { applyRecordOutcome, canEditDate, canRecordChallengeToday, challengeStats, dayNumber, localDateKey, nextChallengeTarget, upcomingChallengeGoal,
   type Challenge, type ChallengePlan, type DashboardPeriod, type DayRecord,
 } from './src/domain/challenge';
 import { getReminderPermission, openReminderPermission, reconcileReminderSchedule } from './src/services/reminders';
@@ -25,6 +25,7 @@ import { Onboarding } from './src/components/Onboarding';
 import { onboardingTitle, type OnboardingPlan } from './src/content/onboarding';
 import { OverviewDashboard, type DashboardStatus } from './src/components/OverviewDashboard';
 import { Pager, useWebInert, type PagerHandle } from './src/components/Pager';
+import { GoalConfetti } from './src/components/RecordConfetti';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
 import { canReorderChallenges, ReorderableChallenges } from './src/components/ReorderableChallenges';
 import { Settings } from './src/components/Settings';
@@ -62,6 +63,7 @@ export default function App() {
 function AppContent() {
   const launchBlurTarget = useRef<React.ComponentRef<typeof View>>(null);
   const [launchVisible, setLaunchVisible] = useState(true);
+  const [launchThemeReady, setLaunchThemeReady] = useState(false);
   const [initialLoadFinished, setInitialLoadFinished] = useState(false);
   const finishLaunch = useCallback(() => setLaunchVisible(false), []);
   const launchInert = useWebInert(launchVisible);
@@ -104,10 +106,14 @@ function AppContent() {
   const translate = useRef(new Animated.Value(0)).current;
   const ads = useAdMob(onboarded === true && !previewOnboarding);
   const reduceMotion = useReducedMotion();
-  const { isDark, targetPalette, palette: c, restoreTheme, toggleTheme } = useThemeTransition(reduceMotion);
+  const { isDark, targetPalette, palette: c, preference: themePreference, restoreTheme, selectTheme, toggleTheme } = useThemeTransition(reduceMotion);
+  const showThemeSaveError = () => setNotice('화면 모드를 저장하지 못했어요.');
   const detail = screen.type === 'detail' ? items.find(item => item.id === screen.id) : undefined;
   const goal = items.find(item => item.id === goalId);
   const nextGoal = goal && upcomingChallengeGoal(goal, today);
+  const goalStats = goal && challengeStats(goal, records[goal.id] ?? EMPTY_RECORDS, today);
+  const todayGoalOutcome = goalStats?.goalDate === today && goal
+    ? records[goal.id]?.find(day => day.date === today)?.outcome : undefined;
   const goalDayUnrecorded = goal?.status === 'active' && dayNumber(goal.startDate, today) === goal.targetDays &&
     !records[goal.id]?.some(day => day.date === today);
   const recordOutcome = record && records[record.id]?.find(day => day.date === record.date)?.outcome;
@@ -173,9 +179,11 @@ function AppContent() {
 
   const initialize = useCallback(() => {
     setNotice('');
-    Promise.all([load(), getOnboardingComplete(), getOnboardingDraft(), getThemePreference()])
-      .then(([, completed, draft, themePreference]) => {
-        restoreTheme(themePreference);
+    const themeLoad = getThemePreference()
+      .then(restoreTheme)
+      .finally(() => setLaunchThemeReady(true));
+    Promise.all([load(), getOnboardingComplete(), getOnboardingDraft(), themeLoad])
+      .then(([, completed, draft]) => {
         setOnboardingDraft(draft);
         setOnboarded(completed);
         void syncReminders();
@@ -373,24 +381,34 @@ function AppContent() {
     }
     if (outcome === null && !recordOutcome) return;
     if (outcome === recordOutcome) { setRecord(null); return; }
+    const challenge = items.find(item => item.id === record.id);
+    if (!challenge) { setRecord(null); return; }
+    const isToday = record.date === now;
     recordLock.current = true;
     setRecordBusy(true);
-    const isToday = record.date === now;
     try {
       await saveRecord(record.id, record.date, outcome);
-      setRecords(current => ({ ...current, [record.id]: applyRecordOutcome(current[record.id] ?? [], record.date, outcome) }));
+      const updatedRecords = applyRecordOutcome(records[record.id] ?? EMPTY_RECORDS, record.date, outcome);
+      setRecords(current => ({ ...current, [record.id]: updatedRecords }));
       if (outcome === null) {
         setSavedFeedback(current => current?.challengeId === record.id && current.date === record.date ? null : current);
         return;
       }
       setRecord(null);
+      if (isToday && !recordOutcome && challenge.status === 'active' && dayNumber(challenge.startDate, now) === challenge.targetDays) {
+        setToday(now);
+        setSavedFeedback(null);
+        openGoal(challenge.id);
+        return;
+      }
       setSavedFeedback({
         key: ++feedbackKey.current,
         challengeId: record.id,
         date: record.date,
         outcome,
         isToday,
-        pledge: isToday ? items.find(item => item.id === record.id)?.plan?.response : undefined,
+        successfulDays: challengeStats(challenge, updatedRecords, now).successful,
+        pledge: isToday ? challenge.plan?.response : undefined,
       });
     } catch {
       setRecord(null);
@@ -492,8 +510,7 @@ function AppContent() {
               <ActionPressable accessibilityRole="button" accessibilityLabel="ONE DAY ONE 홈" onPress={goHome} style={s.home}>
                 <Text numberOfLines={1} style={[s.brand, { color: c.ink }]}>ONE DAY ONE</Text>
               </ActionPressable>
-              <ThemeToggle c={c} isDark={isDark} reduceMotion={reduceMotion}
-                onPress={() => toggleTheme(() => setNotice('화면 모드를 저장하지 못했어요.'))} />
+              <ThemeToggle c={c} isDark={isDark} reduceMotion={reduceMotion} onPress={() => toggleTheme(showThemeSaveError)} />
             </View>
             <View style={s.screenBody}>
               <View ref={calendarInert} style={s.calendarLayer} pointerEvents={calendarHidden ? 'none' : 'auto'}
@@ -536,8 +553,11 @@ function AppContent() {
                                 backgroundColor: selected ? c.accent : state.floating ? c.soft : c.surface,
                                 borderColor: selected || state.floating ? c.accent : c.line,
                               }]}>
-                              <Icon name={item.id === primaryId ? 'star-filled' : 'star'} size={12}
-                                color={item.id === primaryId ? selected ? c.onAccentStar : c.primaryStar : color} />
+                              {item.id === primaryId ? (
+                                <View style={[s.chipStar, { backgroundColor: '#4b3026' }]}>
+                                  <Icon name="star-filled" size={12} color="#ffda73" />
+                                </View>
+                              ) : <Icon name="star" size={12} color={color} />}
                               <Text numberOfLines={1} style={[styles.buttonText, { color }]}>{item.title}</Text>
                               {showHandle && <View pointerEvents="none" style={s.chipHandle}>
                                 <Icon name="grip" color={color} size={15} />
@@ -614,7 +634,8 @@ function AppContent() {
               {settingsOpen && (
                 <View style={[s.detail, { backgroundColor: c.bg, zIndex: 2 }]}>
                   <View style={styles.toolbar}><Button c={c} label="뒤로" icon="chevron-left" onPress={() => setSettingsOpen(false)} /></View>
-                  <Settings c={c} permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
+                  <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, showThemeSaveError)}
+                    permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
                     challenges={items} onImported={async () => {
                       try { await load(selectedId ?? undefined); }
                       finally { void syncReminders(); }
@@ -658,11 +679,18 @@ function AppContent() {
               {!goal && <Pressable accessibilityLabel={record ? '기록 창 닫기' : '다짐 창 닫기'} onPress={() => {
                 if (!recordBusy) { setRecord(null); setPledgeId(null); }
               }} style={StyleSheet.absoluteFill} />}
-              {goal ? <Panel c={c} style={s.record}>
+              {goal && goalStats && goal.status === 'active' && !goalDayUnrecorded && !reduceMotion &&
+                <GoalConfetti key={`${goal.id}:${goal.targetDays}`} />}
+              {goal && goalStats ? <Panel c={c} style={s.record}>
                 <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
                   {goal.targetDays}일 목표 {goal.status === 'completed' ? '완료' : '도달'}
                 </Text>
-                <Text style={[styles.bodyText, { color: c.muted }]}>{goal.title} 챌린지에서 남긴 기록은 그대로 보관돼요.</Text>
+                <Text style={[styles.title, { color: c.ink }]} accessibilityLiveRegion="polite">
+                  {goal.targetDays}일 동안 {goalStats.successful}일을 해냈어요.
+                </Text>
+                {todayGoalOutcome && <Text style={[styles.bodyText, { color: c.muted }]}>
+                  {todayGoalOutcome === 'success' ? '오늘도 해냈어요.' : '오늘을 기록했어요. 내일도 여기서 이어갈 수 있어요.'}
+                </Text>}
                 {nextGoal && <>
                   <Text style={[styles.caption, { color: c.muted }]}>
                     첫 시작일부터 누적 {nextGoal.targetDays}일 · 목표일 {nextGoal.goalDate}
@@ -710,9 +738,9 @@ function AppContent() {
 
   return (
     <View style={s.safe}>
-      <StatusBar barStyle={!launchVisible && isDark ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <BlurTargetView ref={launchBlurTarget} style={s.safe}>{content}</BlurTargetView>
-      {launchVisible && <SplashOverlay ready={initialLoadFinished && width > 0}
+      {launchVisible && launchThemeReady && <SplashOverlay ready={initialLoadFinished && width > 0}
         reduceMotion={reduceMotion} blurTarget={launchBlurTarget} dark={isDark} onFinish={finishLaunch} />}
     </View>
   );
@@ -732,6 +760,7 @@ const s = StyleSheet.create({
   nav: { flexDirection: 'row', alignItems: 'center', gap: CHIP_CONTROL_GAP, paddingHorizontal: CHIP_ROW_INSET, marginBottom: 4 },
   chip: { flex: 1, borderWidth: 1, borderRadius: 14, paddingHorizontal: 6, gap: 3,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  chipStar: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   chipWithHandle: { paddingRight: 34 },
   chipHandle: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 34, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, justifyContent: 'center', padding: 18, gap: 14 },

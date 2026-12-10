@@ -1,12 +1,19 @@
 import React, { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import type { ReminderPermission } from '../services/reminderPermission';
 import type { Challenge } from '../domain/challenge';
 import { ChallengeTransfer } from './ChallengeTransfer';
 import { Button, Panel, styles, type Palette } from './ui';
 
-export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdPrivacy, reminderSyncFailed, onReminderSync, challenges, onImported }: {
-  c: Palette; permission: ReminderPermission; onPermission: () => Promise<void>;
+const THEME_OPTIONS = [
+  { label: '기기 설정 따르기', value: undefined },
+  { label: '라이트', value: false },
+  { label: '다크', value: true },
+] as const;
+
+export function Settings({ c, themePreference, onTheme, permission, onPermission, onPreview, onSeed, onAdPrivacy, reminderSyncFailed, onReminderSync, challenges, onImported }: {
+  c: Palette; themePreference: boolean | undefined; onTheme: (preference: boolean | undefined) => void;
+  permission: ReminderPermission; onPermission: () => Promise<void>;
   onPreview: () => void; onSeed?: () => Promise<void>;
   onAdPrivacy?: () => Promise<void>;
   reminderSyncFailed: boolean; onReminderSync: () => Promise<boolean>;
@@ -28,6 +35,17 @@ export function Settings({ c, permission, onPermission, onPreview, onSeed, onAdP
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>설정</Text>
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>화면 모드</Text>
+        <View style={styles.wrap}>
+          {THEME_OPTIONS.map(({ label, value }) => {
+            const selected = value === themePreference;
+            return <Button key={label} c={c} label={label} pressed={selected}
+              icon={selected ? 'check' : undefined} tone={selected ? 'primary' : 'outline'}
+              onPress={() => { if (!selected) onTheme(value); }} />;
+          })}
+        </View>
+      </Panel>
       <ChallengeTransfer c={c} items={challenges} onImported={onImported} />
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>앱 권한</Text>

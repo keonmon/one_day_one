@@ -42,8 +42,7 @@ export function useThemeTransition(reduceMotion: boolean) {
     setPreference(savedPreference);
   }, [transition]);
 
-  function toggleTheme(onSaveError: () => void) {
-    const next = !(selection.current ?? systemDark);
+  function selectTheme(next: boolean | undefined, onSaveError: () => void) {
     selection.current = next;
     setPreference(next);
     pendingSave.current = pendingSave.current.then(() => setThemePreference(next)).catch(() => {
@@ -69,6 +68,7 @@ export function useThemeTransition(reduceMotion: boolean) {
   const targetPalette = isDark ? dark : light;
   return {
     isDark, targetPalette, palette: reduceMotion ? targetPalette : blendPalette(progress),
-    restoreTheme, toggleTheme,
+    preference, restoreTheme, selectTheme,
+    toggleTheme: (onSaveError: () => void) => selectTheme(!(selection.current ?? systemDark), onSaveError),
   };
 }

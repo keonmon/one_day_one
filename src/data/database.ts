@@ -52,10 +52,10 @@ export async function getThemePreference() {
   if (row?.value === 'light') return false;
 }
 
-export async function setThemePreference(isDark: boolean) {
+export async function setThemePreference(isDark: boolean | undefined) {
   await (await database()).runAsync(
     'INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-    'theme', isDark ? 'dark' : 'light',
+    'theme', isDark === undefined ? 'system' : isDark ? 'dark' : 'light',
   );
 }
 export async function listEvaluations(): Promise<Evaluation[]> {

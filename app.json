@@ -9,6 +9,7 @@
     "newArchEnabled": true,
     "icon": "./assets/icon-light.png",
     "ios": {
+      "userInterfaceStyle": "automatic",
       "supportsTablet": true,
       "icon": {
         "light": "./assets/icon-light.png",
@@ -27,7 +28,11 @@
       ["expo-splash-screen", {
         "backgroundColor": "#FFF2E5",
         "image": "./assets/splash-brand.png",
-        "imageWidth": 150
+        "imageWidth": 150,
+        "dark": {
+          "backgroundColor": "#603860",
+          "image": "./assets/icon-dark.png"
+        }
       }],
       "expo-sqlite",
       "expo-notifications",
