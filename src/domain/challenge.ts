@@ -10,10 +10,21 @@ export function applyRecordOutcome(records: DayRecord[], date: string, outcome: 
 }
 export type DayState = 'success'|'failure'|'unrecorded'|'pending'|'future';
 export const localDateKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+export function isDateKey(input: unknown): input is string {
+  if (typeof input !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(input)) return false;
+  const date = new Date(input + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === input;
+}
 export function addDays(key:string,n:number){const [y,m,d]=key.split('-').map(Number);const date=new Date(y,m-1,d+n,12);return localDateKey(date)}
 export function dayNumber(start:string,key:string){const [y,m,d]=start.split('-').map(Number),[a,b,c]=key.split('-').map(Number);return Math.floor((Date.UTC(a,b-1,c)-Date.UTC(y,m-1,d))/86400000)+1}
-export function dayState(ch:Challenge,key:string,records:DayRecord[],today=localDateKey()):DayState{const r=records.find(x=>x.date===key);if(r)return r.outcome;if(dayNumber(ch.startDate,key)<1||key>today)return'future';return key===today?'pending':'unrecorded'}
-export function challengeGoalDate(ch: Challenge) {
+type ChallengeDates = Pick<Challenge, 'startDate' | 'targetDays'>;
+
+export function dayState(ch: Challenge, key: string, records: DayRecord[], today = localDateKey()): DayState {
+  if (key > today || !isDateKey(key) || key < ch.startDate || key > challengeGoalDate(ch)) return 'future';
+  return records.find(record => record.date === key)?.outcome ?? (key === today ? 'pending' : 'unrecorded');
+}
+
+export function challengeGoalDate(ch: ChallengeDates) {
   return addDays(ch.startDate, ch.targetDays - 1);
 }
 export function nextChallengeTarget(targetDays: Challenge['targetDays']) {
@@ -64,6 +75,10 @@ export function dashboardPeriodStart(today: string, period: DashboardPeriod) {
 }
 export function canEditDate(key: string, today = localDateKey()) {
   return key <= today && key >= addDays(today, -4);
+}
+
+export function canEditChallengeDate(challenge: ChallengeDates, date: string, today = localDateKey()) {
+  return isDateKey(date) && canEditDate(date, today) && date >= challenge.startDate && date <= challengeGoalDate(challenge);
 }
 
 export const NO_RECORDS_LABEL = '아직 기록 없음';

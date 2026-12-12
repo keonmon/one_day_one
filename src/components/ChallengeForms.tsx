@@ -8,7 +8,8 @@ import { addDays, challengeStats, NO_RECORDS_LABEL, SUCCESS_RATE_BASIS, successR
 import { PLAN_ACTIONS, PLAN_REASONS, PLAN_SITUATIONS, planChoices, planResponse } from '../content/challengePlans';
 import { onboardingTitle, type OnboardingPlan } from '../content/onboarding';
 import type { ReminderPermission } from '../services/reminderPermission';
-import { DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds, reconcileReminderSchedule } from '../services/reminders';
+import type { ReminderScheduleFailure } from '../services/reminderSchedule';
+import { DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds } from '../services/reminders';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, ChallengeStar, Panel, styles, WarmPanel, type Palette } from './ui';
 
@@ -110,10 +111,12 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
   permission: ReminderPermission; onSettings: () => void;
 }) {
   const [title, setTitle] = useState(onboardingPlan ? onboardingTitle(onboardingPlan) : customName);
+  const [hasCustomTitle, setHasCustomTitle] = useState(() => onboardingPlan?.goal.category === '나만의 챌린지' && Boolean(onboardingPlan.goal.title));
   const [category, setCategory] = useState(onboardingPlan?.goal.category ?? '나만의 챌린지');
   const [plan, setPlan] = useState<ChallengePlan | undefined>(onboardingPlan);
-  const [reminders, setReminders] = useState(() => [defaultReminderDraft(onboardingPlan)]);
-  const [picker, setPicker] = useState<number | null>(null);
+  const [reminders, setReminders] = useState(() => [{ ...defaultReminderDraft(onboardingPlan), id: 0 }]);
+  const [picker, setPicker] = useState<number | 'new' | null>(null);
+  const nextReminderId = useRef(1);
   const [error, setError] = useState('');
   const [titleError, setTitleError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,8 +124,8 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
   const titleInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<ScrollViewInstance>(null);
 
-  const update = (index: number, patch: Partial<ReminderDraft>) =>
-    setReminders(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  const update = (id: number, patch: Partial<ReminderDraft>) =>
+    setReminders(rows => rows.map(row => row.id === id ? { ...row, ...patch } : row));
 
   function changePlan(next?: ChallengePlan) {
     const before = defaultReminderDraft(normalizePlan(plan)).message;
@@ -132,6 +135,7 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
   }
 
   function changeTitle(next: string) {
+    setHasCustomTitle(true);
     setTitle(next);
     setTitleError('');
   }
@@ -154,7 +158,7 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
     saving.current = true;
     setBusy(true);
     Keyboard.dismiss();
-    try { await onCreate(name, category, drafts, normalizePlan(plan)); }
+    try { await onCreate(name, category, drafts.map(({ time, message }) => ({ time, message })), normalizePlan(plan)); }
     catch (cause) { setError(errorText(cause)); }
     finally { saving.current = false; setBusy(false); }
   }
@@ -172,7 +176,10 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
           {(['나만의 챌린지', '금연', '금주', '카페인 프리'] as const).map(name => (
             <Button key={name} c={c} label={name} tone={category === name ? 'primary' : 'quiet'} onPress={() => {
               setCategory(name);
-              changeTitle(name === '나만의 챌린지' ? customName : name);
+              if (!hasCustomTitle) {
+                setTitle(name === '나만의 챌린지' ? customName : name);
+                setTitleError('');
+              }
             }} />
           ))}
         </View>
@@ -188,18 +195,18 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
         <Text style={[styles.section, { color: c.ink }]}>매일 알림</Text>
         {permission !== 'granted' ? <PermissionGate c={c} permission={permission} onSettings={onSettings} /> : <>
         {reminders.length === 0 && <Text style={{ color: c.muted }}>알림 없이 편하게 시작해도 좋아요.</Text>}
-        {reminders.map((row, index) => (
-          <View key={index} style={[s.formRow, { borderColor: c.line }]}>
+        {reminders.map(row => (
+          <View key={row.id} style={[s.formRow, { borderColor: c.line }]}>
             <View style={styles.row}>
-              <Button c={c} label={`${row.time}  시간 변경`} style={s.flex} disabled={busy} onPress={() => { Keyboard.dismiss(); setPicker(index); }} />
-              <Button c={c} label="삭제" tone="danger" disabled={busy} onPress={() => setReminders(rows => rows.filter((_, i) => i !== index))} />
+              <Button c={c} label={`${row.time}  시간 변경`} style={s.flex} disabled={busy} onPress={() => { Keyboard.dismiss(); setPicker(row.id); }} />
+              <Button c={c} label="삭제" tone="danger" disabled={busy} onPress={() => setReminders(rows => rows.filter(item => item.id !== row.id))} />
             </View>
-            <Field c={c} label="알림 문구" multiline value={row.message} onChange={message => update(index, { message })} />
+            <Field c={c} label="알림 문구" multiline value={row.message} onChange={message => update(row.id, { message })} />
           </View>
         ))}
         <Button c={c} label="알림 추가" icon="plus" disabled={busy} onPress={() => {
           Keyboard.dismiss();
-          setPicker(reminders.length);
+          setPicker('new');
           setError('');
         }} />
         </>}
@@ -210,11 +217,13 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
         <Button c={c} label={busy ? '저장 중…' : '챌린지 시작'} tone="primary" disabled={busy} onPress={submit} />
       </View>
       {permission === 'granted' && picker !== null && (
-        <ReminderTimePicker visible initialTime={reminders[picker]?.time ?? '20:00'} isDark={isDark}
+        <ReminderTimePicker visible initialTime={reminders.find(row => row.id === picker)?.time ?? '20:00'} isDark={isDark}
           onCancel={() => setPicker(null)} onConfirm={time => {
             if (!time) return;
-            if (picker === reminders.length) setReminders(rows => [...rows, { ...defaultReminderDraft(normalizePlan(plan)), time }]);
-            else update(picker, { time });
+            if (picker === 'new') {
+              const draft = { ...defaultReminderDraft(normalizePlan(plan)), time, id: nextReminderId.current++ };
+              setReminders(rows => [...rows, draft]);
+            } else update(picker, { time });
             setPicker(null);
           }} />
       )}
@@ -222,11 +231,13 @@ export function CreateChallenge({ c, isDark, customName, onboardingPlan, existin
   );
 }
 
-export function ChallengeDetails({ c, isDark, challenge, records, today, primary, onPrimary, onGoal, onDelete, onPlanChange, permission, onSettings }: {
+export function ChallengeDetails({ c, isDark, challenge, records, today, primary, onPrimary, onGoal, onDelete, onPlanChange,
+  permission, onSettings, reminderScheduleFailures, onReminderSync }: {
   c: Palette; isDark: boolean; challenge: Challenge; records: DayRecord[]; today: string; primary: boolean;
   onPrimary: () => void; onGoal: () => void; onDelete: () => Promise<void>;
   onPlanChange: (id: number, plan?: ChallengePlan) => Promise<void>;
   permission: ReminderPermission; onSettings: () => void;
+  reminderScheduleFailures: ReminderScheduleFailure[]; onReminderSync: () => Promise<boolean>;
 }) {
   const [reminders, setReminders] = useState<ChallengeReminder[]>([]);
   const [draft, setDraft] = useState<(ReminderDraft & { id?: number }) | null>(null);
@@ -250,7 +261,7 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
       listScheduledReminderIds().then(ids => { if (active) setScheduled(ids); }).catch(() => { if (active) setScheduled(null); });
     } else setScheduled(null);
     return () => { active = false; };
-  }, [permission, challenge.status]);
+  }, [permission, challenge.status, reminderScheduleFailures]);
 
   useEffect(() => {
     let mounted = true;
@@ -276,13 +287,8 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
   }
   async function syncDevice() {
     if (Platform.OS === 'web') return;
-    try {
-      await reconcileReminderSchedule();
-    } catch {
-      setNotice('설정은 저장됐지만 기기 알림을 갱신하지 못했어요.');
-    } finally {
-      setScheduled(await listScheduledReminderIds().catch(() => null));
-    }
+    if (!await onReminderSync()) setNotice('일부 기기 알림을 갱신하지 못했어요. 예약을 다시 시도해 주세요.');
+    setScheduled(await listScheduledReminderIds().catch(() => null));
   }
   function saveDraft() {
     if (!draft || !canSchedule) return;
@@ -362,41 +368,48 @@ export function ChallengeDetails({ c, isDark, challenge, records, today, primary
           <Text style={[styles.caption, { color: c.muted }]}>목표일이 지나 알림 예약이 끝났어요.</Text>
         )}
         {!busy && reminders.length === 0 && <Text style={[styles.caption, { color: c.muted }]}>아직 알림이 없어요. 필요할 때 추가할 수 있어요.</Text>}
-        {reminders.map(row => (
-          <View key={row.id} style={[s.formRow, { borderColor: c.line }]}>
-            <View style={styles.row}>
-              <Text style={[styles.section, s.flex, { color: c.ink }]}>{row.time}</Text>
-              <Text style={[styles.caption, { color: c.muted }]}>{row.enabled ? '켜짐' : '꺼짐'}</Text>
-              <Switch accessibilityLabel={`${row.time} 알림`} value={row.enabled} disabled={busy || !canSchedule}
-                trackColor={{ true: c.accent, false: c.line }} onValueChange={enabled => void run(async () => {
-                  await setReminderEnabled(row.id, enabled);
+        {reminders.map(row => {
+          const failedDates = reminderScheduleFailures.filter(slot => slot.reminderId === row.id && slot.time === row.time && slot.date >= today)
+            .map(slot => slot.date);
+          const failureSummary = failedDates.slice(0, 3).join(', ');
+          const canRetry = canSchedule && row.enabled && (failedDates.length > 0 || (scheduled !== null && !scheduled.has(row.id)));
+          return (
+            <View key={row.id} style={[s.formRow, { borderColor: c.line }]}>
+              <View style={styles.row}>
+                <Text style={[styles.section, s.flex, { color: c.ink }]}>{row.time}</Text>
+                <Text style={[styles.caption, { color: c.muted }]}>{row.enabled ? '켜짐' : '꺼짐'}</Text>
+                <Switch accessibilityLabel={`${row.time} 알림`} value={row.enabled} disabled={busy || !canSchedule}
+                  trackColor={{ true: c.accent, false: c.line }} onValueChange={enabled => void run(async () => {
+                    await setReminderEnabled(row.id, enabled);
+                    await reload();
+                    await syncDevice();
+                  })} />
+              </View>
+              <Text style={[styles.caption, { color: c.muted }]}>
+                {!row.enabled ? (scheduled?.has(row.id) ? '기기 예약이 남아 있어요' : '예약 꺼짐')
+                  : challenge.status === 'completed' ? '완료로 예약 중지'
+                  : goalPassed ? '목표일로 예약 종료'
+                  : permission !== 'granted' ? '예약 불가 · 권한 확인 필요'
+                  : failedDates.length ? `예약 실패 · ${failureSummary}${failedDates.length > 3 ? ` 외 ${failedDates.length - 3}일` : ''}`
+                  : !scheduled ? '예약 상태 확인 중 또는 확인 실패'
+                  : scheduled.has(row.id) ? '기기 예약 확인됨' : '기기에서 예약되지 않음'}
+              </Text>
+              <Text style={[styles.bodyText, { color: c.muted }]}>{row.message}</Text>
+              <View style={styles.wrap}>
+                <Button c={c} label="수정" icon="edit" disabled={busy || !canSchedule} onPress={() => setDraft({ id: row.id, time: row.time, message: row.message })} />
+                {canRetry && (
+                  <Button c={c} label="예약 다시 시도" icon="refresh" disabled={busy} onPress={() => void run(syncDevice)} />
+                )}
+                <Button c={c} label="삭제" tone="danger" disabled={busy || !canSchedule} onPress={() => void run(async () => {
+                  await deleteChallengeReminder(row.id);
                   await reload();
+                  if (draft?.id === row.id) setDraft(null);
                   await syncDevice();
                 })} />
+              </View>
             </View>
-            <Text style={[styles.caption, { color: c.muted }]}>
-              {!row.enabled ? (scheduled?.has(row.id) ? '기기 예약이 남아 있어요' : '예약 꺼짐')
-                : challenge.status === 'completed' ? '완료로 예약 중지'
-                : goalPassed ? '목표일로 예약 종료'
-                : permission !== 'granted' ? '예약 불가 · 권한 확인 필요'
-                : !scheduled ? '예약 상태 확인 중 또는 확인 실패'
-                : scheduled.has(row.id) ? '기기 예약 확인됨' : '기기에서 예약되지 않음'}
-            </Text>
-            <Text style={[styles.bodyText, { color: c.muted }]}>{row.message}</Text>
-            <View style={styles.wrap}>
-              <Button c={c} label="수정" icon="edit" disabled={busy || !canSchedule} onPress={() => setDraft({ id: row.id, time: row.time, message: row.message })} />
-              {canSchedule && row.enabled && scheduled && !scheduled.has(row.id) && (
-                <Button c={c} label="예약 다시 시도" icon="refresh" disabled={busy} onPress={() => void run(syncDevice)} />
-              )}
-              <Button c={c} label="삭제" tone="danger" disabled={busy || !canSchedule} onPress={() => void run(async () => {
-                await deleteChallengeReminder(row.id);
-                await reload();
-                if (draft?.id === row.id) setDraft(null);
-                await syncDevice();
-              })} />
-            </View>
-          </View>
-        ))}
+          );
+        })}
         {canSchedule && (draft ? (
           <View style={[s.formRow, { borderColor: c.line }]}>
             <Text style={[styles.section, { color: c.ink }]}>{draft.id === undefined ? '새 알림' : '알림 수정'}</Text>

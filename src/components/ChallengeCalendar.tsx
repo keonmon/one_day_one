@@ -1,7 +1,7 @@
 import React, { memo, useRef, useState } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import {
-  addDays, canEditDate, canRecordChallengeToday, challengeStats, dayNumber, NO_RECORDS_LABEL, successRateBasis,
+  addDays, canEditChallengeDate, canEditDate, canRecordChallengeToday, challengeStats, dayNumber, NO_RECORDS_LABEL, successRateBasis,
   type Challenge, type DayRecord,
 } from '../domain/challenge';
 import { Icon, type IconName } from './Icon';
@@ -40,6 +40,7 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
   const unrecordedDays = stats.denominator - stats.recorded;
   const outcomes = React.useMemo(() => new Map(records.map(record => [record.date, record.outcome])), [records]);
   const completed = challenge.status === 'completed';
+  const completedCanEdit = completed && canEditChallengeDate(challenge, stats.goalDate < today ? stats.goalDate : today, today);
   const todayNumber = dayNumber(challenge.startDate, today);
   const todayOutcome = outcomes.get(today);
   const canRecordToday = canRecordChallengeToday(challenge, today);
@@ -127,6 +128,7 @@ export const ChallengeCalendar = memo(function ChallengeCalendar({
             {completed && <Text style={[styles.caption, { color: c.ink }]}>완료일 {stats.goalDate}</Text>}
           </View>
         )}
+        {completedCanEdit && <Text style={[styles.caption, { color: c.muted }]}>오늘 포함 최근 5일 중 챌린지 기간에 해당하는 기록을 수정할 수 있어요.</Text>}
       </WarmPanel>
       <View style={s.days}>
         <ScrollView

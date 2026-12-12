@@ -1,4 +1,4 @@
-import { applyRecordOutcome, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
+import { applyRecordOutcome, canEditChallengeDate, isDateKey, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
 import { transferTitleKey, type TransferChallenge } from '../domain/challengeTransfer';
 import type { OnboardingPlan } from '../content/onboarding';
 import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
@@ -35,24 +35,59 @@ const emptyStore = (): WebStore => ({
 
 let state: WebStore | undefined;
 
-function store(): WebStore {
-  if (!state) {
-    try {
-      const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
-      state = saved ? { ...emptyStore(), ...JSON.parse(saved) } : emptyStore();
-      if (state?.settings && !state.settings.last_challenge_import && Array.isArray(state.challenges)) {
-        const latest = state.challenges.reduce((date, item) => item?.importedOn && item.importedOn > date ? item.importedOn : date, '');
-        if (latest) state.settings.last_challenge_import = latest;
-      }
-    } catch {
-      state = emptyStore();
-    }
-  }
-  return state!;
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function persist(data = store()) {
-  if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+function isDayRecord(value: unknown): value is DayRecord {
+  return isObject(value) && isDateKey(value.date) && (value.outcome === 'success' || value.outcome === 'failure');
+}
+
+function parseStore(saved: string | null): WebStore {
+  if (!saved) return emptyStore();
+  let input: unknown;
+  try { input = JSON.parse(saved); }
+  catch { return emptyStore(); }
+  if (!isObject(input)) return emptyStore();
+
+  const settings = isObject(input.settings)
+    ? Object.fromEntries(Object.entries(input.settings).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    : {};
+  const records = isObject(input.records)
+    ? Object.fromEntries(Object.entries(input.records).flatMap(([id, rows]) =>
+        /^\d+$/.test(id) && Array.isArray(rows) ? [[id, rows.filter(isDayRecord)]] : []))
+    : {};
+  const reminders: ChallengeReminder[] = Array.isArray(input.reminders) ? input.reminders : [];
+  const challenges: Challenge[] = Array.isArray(input.challenges) ? input.challenges : [];
+  if (!settings.last_challenge_import) {
+    const latest = challenges.reduce((date, item) => item?.importedOn && item.importedOn > date ? item.importedOn : date, '');
+    if (latest) settings.last_challenge_import = latest;
+  }
+  return {
+    challenges: Array.isArray(input.reminders) ? challenges.map(challenge => withReminderSummary(challenge, reminders)) : challenges,
+    records, reminders, settings,
+    evaluations: Array.isArray(input.evaluations) ? input.evaluations : [],
+    nextChallengeId: nextId(input.nextChallengeId, challenges),
+    nextReminderId: nextId(input.nextReminderId, reminders),
+  };
+}
+
+function nextId(saved: unknown, rows: { id: number }[]) {
+  const minimum = rows.reduce((next, row) => Number.isSafeInteger(row?.id) ? Math.max(next, row.id + 1) : next, 1);
+  return typeof saved === 'number' && Number.isSafeInteger(saved) ? Math.max(saved, minimum) : minimum;
+}
+
+function store(): WebStore {
+  state ??= parseStore(typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY));
+  return state;
+}
+
+function persist(data: WebStore) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (cause) {
+    throw new Error('브라우저에 저장하지 못했어요. 저장 공간이나 브라우저 설정을 확인해 주세요.', { cause });
+  }
   state = data;
 }
 
@@ -71,19 +106,25 @@ export async function setThemePreference(isDark: boolean | undefined) {
 }
 export async function listEvaluations(): Promise<Evaluation[]> {
   const data = store();
-  if (!data.settings[EVALUATION_COPY_KEY]) {
-    const updated = new Map(data.evaluations.map(rule => [rule.minRate, rule]));
-    DEFAULT_EVALUATIONS.forEach(rule => updated.set(rule.minRate, rule));
-    data.evaluations = [...updated.values()];
-    data.settings[EVALUATION_COPY_KEY] = 'true';
-    persist();
-  }
-  return data.evaluations.map(rule => ({ ...rule }));
+  if (data.settings[EVALUATION_COPY_KEY]) return data.evaluations.map(rule => ({ ...rule }));
+  const updated = new Map(data.evaluations.map(rule => [rule.minRate, rule]));
+  DEFAULT_EVALUATIONS.forEach(rule => updated.set(rule.minRate, rule));
+  const evaluations = [...updated.values()];
+  persist({ ...data, evaluations, settings: { ...data.settings, [EVALUATION_COPY_KEY]: 'true' } });
+  return evaluations.map(rule => ({ ...rule }));
 }
 
 export async function getOnboardingDraft(): Promise<OnboardingPlan | undefined> {
   const draft = store().settings.onboarding_draft;
-  return draft ? JSON.parse(draft) : undefined;
+  if (!draft) return undefined;
+  try {
+    const value: unknown = JSON.parse(draft);
+    if (!isObject(value) || !isObject(value.goal)) return;
+    const { category, title } = value.goal;
+    if (typeof value.reason === 'string' && typeof value.response === 'string'
+      && (category === '금연' || category === '금주' || category === '카페인 프리' || category === '나만의 챌린지')
+      && (title === undefined || typeof title === 'string')) return { goal: { category, title }, reason: value.reason, response: value.response };
+  } catch { return undefined; }
 }
 export async function setOnboardingComplete(draft?: OnboardingPlan) {
   const data = store();
@@ -103,18 +144,19 @@ export async function setPrimaryChallengeId(id: number | null, ids: number[]) {
   return true;
 }
 export async function getChallengeOrder(): Promise<number[]> {
-  return JSON.parse(store().settings.challenge_order ?? '[]');
+  const saved = store().settings.challenge_order;
+  if (!saved) return [];
+  try {
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed.filter(Number.isSafeInteger) : [];
+  } catch { return []; }
 }
 export async function setChallengeOrder(ids: number[]) {
-  store().settings.challenge_order = JSON.stringify(ids);
-  persist();
+  const data = store();
+  persist({ ...data, settings: { ...data.settings, challenge_order: JSON.stringify(ids) } });
 }
 export async function completeChallenge(id: number) {
-  const challenge = store().challenges.find(item => item.id === id);
-  if (challenge) {
-    challenge.status = 'completed';
-    persist();
-  }
+  updateChallenge(id, { status: 'completed' });
 }
 export async function listAllRecords(): Promise<Record<number, DayRecord[]>> {
   return Object.fromEntries(Object.entries(store().records).map(([id, rows]) => [id, rows.map(row => ({ ...row }))]));
@@ -149,12 +191,11 @@ export async function importChallenge(challenge: TransferChallenge, title: strin
 
   const { records, reminders, ...fields } = challenge;
   const id = data.nextChallengeId;
-  const first = reminders.filter(item => item.enabled).sort((a, b) => a.time.localeCompare(b.time))[0];
   persist({
     ...data,
     settings: { ...data.settings, last_challenge_import: importedOn },
     challenges: [...data.challenges, {
-      ...fields, id, title: title.trim(), importedOn, reminderEnabled: Boolean(first), reminderTime: first?.time ?? '20:00',
+      ...fields, id, title: title.trim(), importedOn, ...reminderSummary(reminders),
     }],
     records: { ...data.records, [id]: records },
     reminders: [...data.reminders, ...reminders.map((reminder, index) => ({
@@ -183,8 +224,7 @@ export async function createChallenge(title: string, category: string, startDate
     startDate,
     targetDays: 30,
     status: 'active',
-    reminderEnabled: reminders.length > 0,
-    reminderTime: reminders[0]?.time ?? '20:00',
+    ...reminderSummary(reminders.map(reminder => ({ ...reminder, enabled: true }))),
     plan,
   });
   for (const { time, message } of reminders) {
@@ -205,47 +245,26 @@ export async function createChallenge(title: string, category: string, startDate
 }
 
 export async function setChallengePlan(id: number, plan?: ChallengePlan) {
-  const challenge = store().challenges.find(item => item.id === id);
-  if (!challenge) return;
-  challenge.plan = plan;
-  persist();
+  updateChallenge(id, { plan });
 }
 
 export async function addChallengeReminder(challengeId: number, time: string, message: string) {
   const data = store();
-  data.reminders.push({ id: data.nextReminderId++, challengeId, time, message: message.trim(), enabled: true });
-  const challenge = data.challenges.find(item => item.id === challengeId);
-  if (challenge) {
-    challenge.reminderEnabled = true;
-    challenge.reminderTime = time;
-  }
-  persist();
+  if (!data.challenges.some(item => item.id === challengeId)) throw new Error('챌린지를 찾지 못했어요.');
+  const id = data.nextReminderId;
+  persistReminders({ ...data, nextReminderId: id + 1 }, challengeId,
+    [...data.reminders, { id, challengeId, time, message: message.trim(), enabled: true }]);
 }
 
 export async function updateChallengeReminder(id: number, time: string, message: string) {
-  const data = store();
-  const reminder = data.reminders.find(item => item.id === id);
-  if (!reminder) return;
-  reminder.time = time;
-  reminder.message = message.trim();
-  updateChallengeReminderSummary(data, reminder.challengeId);
-  persist();
+  editChallengeReminder(id, { time, message: message.trim() });
 }
 export async function setReminderEnabled(id: number, enabled: boolean) {
-  const data = store();
-  const reminder = data.reminders.find(item => item.id === id);
-  if (!reminder) return;
-  reminder.enabled = enabled;
-  updateChallengeReminderSummary(data, reminder.challengeId);
-  persist();
+  editChallengeReminder(id, { enabled });
 }
 
 export async function deleteChallengeReminder(id: number) {
-  const data = store();
-  const reminder = data.reminders.find(item => item.id === id);
-  data.reminders = data.reminders.filter(item => item.id !== id);
-  if (reminder) updateChallengeReminderSummary(data, reminder.challengeId);
-  persist();
+  editChallengeReminder(id);
 }
 
 export async function listRecords(challengeId: number): Promise<DayRecord[]> {
@@ -254,29 +273,27 @@ export async function listRecords(challengeId: number): Promise<DayRecord[]> {
 
 export async function saveRecord(challengeId: number, date: string, outcome: DayRecord['outcome'] | null) {
   const data = store();
+  const challenge = data.challenges.find(item => item.id === challengeId);
+  if (!challenge || !canEditChallengeDate(challenge, date)) throw new Error('이 날짜의 기록은 변경할 수 없어요.');
   const updated = applyRecordOutcome(data.records[challengeId] ?? [], date, outcome);
   persist({ ...data, records: { ...data.records, [challengeId]: updated } });
 }
 
 export async function setTarget(challengeId: number, target: 60 | 90) {
-  const challenge = store().challenges.find(item => item.id === challengeId);
-  if (challenge) {
-    challenge.targetDays = target;
-    challenge.status = 'active';
-    persist();
-  }
+  updateChallenge(challengeId, { targetDays: target, status: 'active' });
 }
 
 export async function deleteChallenge(challengeId: number) {
   const data = store();
-  data.challenges = data.challenges.filter(item => item.id !== challengeId);
-  data.reminders = data.reminders.filter(item => item.challengeId !== challengeId);
-  delete data.records[challengeId];
-  persist();
+  const records = { ...data.records };
+  delete records[challengeId];
+  persist({ ...data, records, challenges: data.challenges.filter(item => item.id !== challengeId),
+    reminders: data.reminders.filter(item => item.challengeId !== challengeId) });
 }
 
 export async function seedDemoData(today: string) {
-  const data = store();
+  const current = store();
+  const data = { ...current, challenges: [...current.challenges], records: { ...current.records }, settings: { ...current.settings } };
   const ids = new Set(data.challenges.map(item => item.id));
   const titles = new Set(data.challenges.map(item => item.title));
   for (const { key, title, startDate, targetDays, status, records } of demoChallenges(today)) {
@@ -289,15 +306,34 @@ export async function seedDemoData(today: string) {
     data.records[id] = records;
     data.settings[key] = String(id);
   }
-  persist();
+  persist(data);
 }
 
-function updateChallengeReminderSummary(data: WebStore, challengeId: number) {
-  const challenge = data.challenges.find(item => item.id === challengeId);
-  if (!challenge) return;
-  const first = data.reminders
-    .filter(reminder => reminder.challengeId === challengeId && reminder.enabled)
-    .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id)[0];
-  challenge.reminderEnabled = Boolean(first);
-  challenge.reminderTime = first?.time || '20:00';
+function updateChallenge(id: number, patch: Partial<Challenge>) {
+  const data = store();
+  if (!data.challenges.some(item => item.id === id)) return;
+  persist({ ...data, challenges: data.challenges.map(item => item.id === id ? { ...item, ...patch } : item) });
+}
+
+function editChallengeReminder(id: number, patch?: Partial<ChallengeReminder>) {
+  const data = store();
+  const reminder = data.reminders.find(item => item.id === id);
+  if (!reminder) return;
+  const reminders = patch ? data.reminders.map(item => item.id === id ? { ...item, ...patch } : item)
+    : data.reminders.filter(item => item.id !== id);
+  persistReminders(data, reminder.challengeId, reminders);
+}
+
+function persistReminders(data: WebStore, challengeId: number, reminders: ChallengeReminder[]) {
+  persist({ ...data, reminders, challenges: data.challenges.map(item => item.id === challengeId ? withReminderSummary(item, reminders) : item) });
+}
+
+function withReminderSummary(challenge: Challenge, reminders: ChallengeReminder[]) {
+  return { ...challenge, ...reminderSummary(reminders.filter(row => row?.challengeId === challenge.id)) };
+}
+
+function reminderSummary(reminders: { time: string; enabled: boolean }[]) {
+  const first = reminders.reduce<string | undefined>((earliest, row) =>
+    row.enabled && typeof row.time === 'string' && (!earliest || row.time < earliest) ? row.time : earliest, undefined);
+  return { reminderEnabled: Boolean(first), reminderTime: first ?? '20:00' };
 }

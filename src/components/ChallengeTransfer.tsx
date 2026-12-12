@@ -227,7 +227,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
               </View>
             </Panel>}
             {!exporting && rows.length > 0 && !results && <>
-              <Text style={[styles.bodyText, { color: c.muted }]}>가져올 챌린지를 골라 주세요. 이름이 겹치면 새 이름을 입력하거나 건너뛸 수 있어요.</Text>
+              <Text style={[styles.bodyText, { color: c.muted }]}>선택한 항목은 새 챌린지로 추가해요. 기존 챌린지는 그대로 남아요. 같은 이름은 바꿔 추가하거나 건너뛸 수 있어요.</Text>
               {rows.map(({ challenge, title, selected: checked }, i) => <Panel c={c} key={i}>
                 <Button c={c} label={challenge.title} accessibilityLabel={`${i + 1}번째 챌린지 ${challenge.title}`}
                   pressed={checked} tone={checked ? 'primary' : 'quiet'} disabled={busy}

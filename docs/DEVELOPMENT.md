@@ -1,9 +1,9 @@
 # 개발 환경과 실행
 
 ## Windows 설치 순서
-1. Git, Node.js LTS, Android Studio를 설치합니다.
+1. Git, Node.js 22 LTS, `package.json`에 지정된 pnpm 버전, Android Studio를 설치합니다.
 2. Android Studio에서 Android SDK와 플랫폼 도구를 설치하고 환경 변수/기기 USB 디버깅을 설정합니다.
-3. 저장소에서 `npm install` 후 `npx expo start`로 Expo 개발 서버를 실행합니다.
+3. 저장소에서 `pnpm install` 후 `pnpm start`로 Expo 개발 서버를 실행합니다.
 4. 기본 UI 개발은 Expo Go와 QR 코드로 Android/iPhone에서 확인합니다. Expo Go 지원 여부는 Expo SDK에 포함된 네이티브 모듈 버전에 따릅니다.
 5. 알림·SQLite의 실제 기기 검증 및 네이티브 설정이 필요한 경우 development build를 사용합니다. 이 프로젝트는 `expo-sqlite`, `expo-notifications` config plugin을 선언했습니다.
 
@@ -19,13 +19,19 @@ Windows에는 Xcode가 없어 로컬 iOS 네이티브 빌드를 할 수 없습�
 ## Expo Go 구분
 컴포넌트와 JavaScript/TypeScript 로직은 Expo Go에서 빠르게 확인할 수 있습니다. 네이티브 모듈의 정확한 지원 범위는 SDK 버전별로 확인해야 하며, 실제 로컬 알림 동작·권한과 향후 위젯은 실기기 development build 검증을 기준으로 합니다. iOS 실기기 개발 빌드/배포에는 Apple 서명 조건을 확인합니다.
 
+## 로컬 데이터 변경
+
+네이티브 SQLite 스키마 버전은 `PRAGMA user_version`으로 관리합니다. 버전 0에서 1로 업데이트할 때 기존 테이블과 기록을 보존하고, 테이블 생성·초기 데이터 보완·버전 갱신을 한 트랜잭션으로 적용합니다. 외래 키는 쓰기 트랜잭션을 포함한 모든 연결에서 활성화합니다. 기존 고아 행을 발견하면 진단 로그를 남기며 자동 삭제하지 않습니다. 이후 스키마를 바꿀 때도 기존 DB를 대상으로 마이그레이션과 실패 시 롤백을 확인합니다.
+
 ## Android 하단 배너
 
 Android Studio의 SDK와 JDK를 설치한 환경에서 휴대폰을 연결하고 `pnpm.cmd run android --device`를 실행합니다. 휴대폰에 새로 설치된 ONE DAY ONE을 열고 온보딩을 지나면 하단에 Google 테스트 배너가 표시됩니다. Android 배너 설정을 바꾼 경우 네이티브 앱을 다시 빌드합니다.
 
-기존 `android` 디렉터리가 있는 작업 복사본에서 광고 네이티브 설정을 처음 적용할 때는 `pnpm.cmd exec expo prebuild --platform android --no-install --no-clean`으로 매니페스트를 갱신한 후 빌드합니다. Android 디버그 앱은 하단에 SDK 초기화 상태나 배너 요청 오류를 표시합니다.
+기존 `android` 디렉터리가 있는 작업 복사본에서 광고 네이티브 설정을 적용할 때는 `pnpm.cmd exec expo prebuild --platform android --no-install --no-clean`으로 매니페스트를 갱신한 후 빌드합니다.
 
-실제 광고를 요청하는 Android 릴리스는 빌드 환경에서 `EXPO_PUBLIC_ADMOB_LIVE_ANDROID=1`을 설정합니다. 출시 전에 AdMob에 스토어 등록정보를 연결하고, 앱 인증과 광고 게재 심사를 진행하며, AdMob의 개인 정보 보호 및 메시지 설정을 확인합니다. 앱은 Google 동의 SDK에서 광고 요청 가능 상태를 확인한 다음 실제 광고를 요청합니다.
+기본 설정과 프리뷰 빌드는 Android 매니페스트에 Google 샘플 AdMob 앱 ID를 쓰고 테스트 배너를 요청합니다. 프로덕션 워크플로는 `EXPO_PUBLIC_ADMOB_LIVE_ANDROID=1`로 실제 앱 ID와 광고 단위를 사용합니다. 직접 프로덕션 빌드를 만들 때도 이 값을 네이티브 프로젝트 생성과 릴리스 번들 생성에 동일하게 전달합니다. 출시 전에 AdMob에 스토어 등록정보를 연결하고, 앱 인증과 광고 게재 심사를 진행하며, AdMob의 개인 정보 보호 및 메시지 설정을 확인합니다. 앱은 Google 동의 SDK에서 광고 요청 가능 상태를 확인한 다음 실제 광고를 요청합니다.
+
+iOS는 현재 광고 없이 동작합니다. `package.json`의 iOS 자동 링크 제외 목록에 광고 SDK가 있고, 광고 초기화는 Android에서만 실행됩니다.
 
 앱이 캘린더·챌린지 상세·전체 기록·설정 등 화면 종류가 바뀔 때, 백그라운드에서 복귀할 때, 같은 화면에 60초간 머물 때 배너를 갱신합니다. 화면 종류가 바뀌면 새 배너를 불러올 때까지 하단 공간을 접어 둡니다. SDK의 중복 요청을 막으려면 실제 배너 광고 단위의 [AdMob 자동 갱신](https://support.google.com/admob/answer/3245199)을 끄세요.
 

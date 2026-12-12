@@ -1,4 +1,4 @@
-import { dayNumber, type Challenge, type DayRecord } from './challenge';
+import { dayNumber, isDateKey, type Challenge, type DayRecord } from './challenge';
 
 export const TRANSFER_MIME = 'application/json';
 export const TRANSFER_FOLDER = 'ONE DAY ONE';
@@ -18,12 +18,6 @@ function isObject(input: unknown): input is Record<string, unknown> {
   return Boolean(input) && typeof input === 'object' && !Array.isArray(input);
 }
 
-function isDate(input: unknown): input is string {
-  if (typeof input !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(input)) return false;
-  const date = new Date(input + 'T00:00:00Z');
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === input;
-}
-
 function isText(input: unknown, max: number, optional = false): input is string {
   return typeof input === 'string' && input.length <= max && (optional || Boolean(input.trim()));
 }
@@ -31,7 +25,7 @@ function isText(input: unknown, max: number, optional = false): input is string 
 function parseChallenge(input: unknown): TransferChallenge | undefined {
   if (!isObject(input)) return;
   const { title, category, startDate, targetDays, status, records, plan, reminders } = input;
-  if (typeof title !== 'string' || !validTransferTitle(title) || !isText(category, 120) || !isDate(startDate)
+  if (typeof title !== 'string' || !validTransferTitle(title) || !isText(category, 120) || !isDateKey(startDate)
     || (targetDays !== 30 && targetDays !== 60 && targetDays !== 90)
     || (status !== 'active' && status !== 'completed')
     || !Array.isArray(records) || records.length > targetDays
@@ -43,7 +37,7 @@ function parseChallenge(input: unknown): TransferChallenge | undefined {
   }
   const dates = new Set<string>();
   for (const record of records) {
-    if (!isObject(record) || !isDate(record.date) || dates.has(record.date)
+    if (!isObject(record) || !isDateKey(record.date) || dates.has(record.date)
       || (record.outcome !== 'success' && record.outcome !== 'failure')) return;
     const day = dayNumber(startDate, record.date);
     if (day < 1 || day > targetDays) return;

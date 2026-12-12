@@ -2,7 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
 
-const androidAdMobAppId = 'ca-app-pub-1306615891601538~3984928029';
+const productionAdMobAppId = 'ca-app-pub-1306615891601538~3984928029';
+const testAdMobAppId = 'ca-app-pub-3940256099942544~3347511713';
 const workManagerKeepRules = [
   '# WorkManager and Room locate these generated classes and constructors reflectively.',
   '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
@@ -13,6 +14,8 @@ module.exports = ({ config }) => {
   const baseUrl = process.env.EXPO_BASE_URL;
   const preview = process.env.ANDROID_BUILD_PROFILE === 'preview';
   const versionCode = process.env.ANDROID_VERSION_CODE;
+  const androidAdMobAppId = process.env.EXPO_PUBLIC_ADMOB_LIVE_ANDROID === '1'
+    ? productionAdMobAppId : testAdMobAppId;
 
   const nativeConfig = withAndroidManifest({
     ...config,

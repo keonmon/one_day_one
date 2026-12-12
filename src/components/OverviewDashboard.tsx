@@ -115,13 +115,13 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
               <Metric c={c} label="기록률" value={total.days ? `${Math.round(100 * total.recorded / total.days)}%` : NO_RECORDS_LABEL} />
             </View>
             {total.days > 0 && <Text style={[styles.caption, { color: c.muted }]}>{SUCCESS_RATE_BASIS}</Text>}
-            <Text style={[styles.caption, { color: c.muted }]}>누적 기록 {total.lifetimeRecorded}일 · 최고 연속 성공 {total.best}일</Text>
+            <Text style={[styles.caption, { color: c.muted }]}>누적 기록 {total.lifetimeRecorded}일 · 전체 기간 최고 연속 성공 {total.best}일</Text>
             {evaluation && <Assessment c={c} evaluation={evaluation} />}
             <Button c={c} label={showMore ? '계산 기준 접기' : '평균과 계산 기준 보기'} icon={showMore ? 'chevron-up' : 'chevron-down'} onPress={() => setShowMore(value => !value)} />
             {showMore && <>
               <View style={styles.wrap}>
               <Metric c={c} label="평균 성공률" value={total.withData ? `${Math.round(total.rates / total.withData)}%` : NO_RECORDS_LABEL} />
-                <Metric c={c} label="최고 연속 성공 평균" value={total.withHistory ? `${(total.sumBest / total.withHistory).toFixed(1)}일` : '—'} />
+                <Metric c={c} label="전체 기간 최고 연속 성공 평균" value={total.withHistory ? `${(total.sumBest / total.withHistory).toFixed(1)}일` : '—'} />
               </View>
               <Text style={[styles.caption, { color: c.muted }]}>
                 선택 기간과 겹치는 챌린지를 집계해요. 성공률과 기록률은 기간 안의 기록으로 계산하고, 평균은 챌린지마다 같은 비중이에요. 누적 기록과 최고 연속 성공은 해당 챌린지의 전체 기록을 기준으로 표시해요.
@@ -158,7 +158,7 @@ export function OverviewDashboard({ c, items, records, primaryId, today, period,
                 </View>
                 <View style={styles.wrap}>
                   <Metric c={c} label="성공률" value={stats.denominator ? `${stats.rate}%` : NO_RECORDS_LABEL} />
-                  <Metric c={c} label="최고 연속 성공" value={`${history.bestStreak}일`} />
+                  <Metric c={c} label="전체 기간 최고 연속 성공" value={`${history.bestStreak}일`} />
                 </View>
                 {stats.denominator > 0 && <Text style={[styles.caption, { color: c.muted }]}>{successRateBasis(stats)}</Text>}
                 <Text style={[styles.caption, { color: c.muted }]}>
