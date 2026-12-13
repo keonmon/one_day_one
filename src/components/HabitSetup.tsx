@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { HABIT_CATEGORIES, HABIT_CUES, HABIT_REASONS, ONBOARDING_INTRO } from '../content/onboarding';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { DEFAULT_HABIT_COLOR, type HabitColor } from '../domain/challenge';
@@ -35,12 +35,23 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
   const theme = c;
   const reminderTime = time ?? cue?.time ?? '20:00';
 
-  function go(next: number) {
+  const go = useCallback((next: number) => {
     setError('');
     setStep(next);
     scroller.current?.scrollTo({ y: 0, animated: false });
     Keyboard.dismiss();
-  }
+  }, []);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (locked.current) return true;
+      const firstStep = onboarding ? 0 : 1;
+      if (step > firstStep) go(step - 1);
+      else if (!onboarding || preview) void onExit();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [go, onExit, onboarding, preview, step]);
 
   function showTitleError(message: string) {
     if (step !== 1) go(1);

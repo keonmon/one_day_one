@@ -75,13 +75,14 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
+    if (onboarded !== null && setup) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (menuOpen) { setMenuOpen(false); return true; }
       if (routes.length > 1) { back(); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [back, menuOpen, routes.length]);
+  }, [back, menuOpen, onboarded, routes.length, setup]);
 
   const initialize = useCallback(() => {
     setNotice('');
