@@ -89,7 +89,7 @@ export function HabitHome({ c, isDark, habits, records, today, year, onYear, arc
       const open = () => onOpen(item.id, visibleYear < currentYear && yearEnd >= item.startDate ? yearEnd : undefined);
       return <Panel c={c} style={s.card}>
         <ActionPressable accessibilityRole="button" accessibilityLabel={`${item.title} 캘린더 열기`} onPress={open} onLongPress={editOrder} style={s.cardHeading}>
-          <View style={[s.dot, { backgroundColor: theme.accent }]} />
+          <View aria-hidden style={[s.colorMark, { backgroundColor: theme.accent }]} />
           <Text numberOfLines={2} style={[styles.section, s.cardTitle, { color: c.ink }]}>{item.title}</Text>
           {!archived && primaryId === item.id && <Icon name="star-filled" color={c.primaryStar} size={15} />}
           {!archived && <Text style={[styles.caption, { color: c.muted }]}>오늘 {count}회</Text>}
@@ -116,5 +116,5 @@ const s = StyleSheet.create({
   card: { paddingTop: 7, paddingBottom: 8, gap: 5 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 45, paddingHorizontal: 2 },
   cardTitle: { flex: 1, minWidth: 0 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  colorMark: { width: 5, height: 23, borderRadius: 3, flexShrink: 0 },
 });

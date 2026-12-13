@@ -2,10 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics';
 import { Icon } from './Icon';
-import { CONFETTI_BURST_TIMES_MS, RecordConfetti } from './RecordConfetti';
+import { confettiBurstTimes, RecordConfetti } from './RecordConfetti';
 
-export type SavedRecordFeedback = { key: number; habitId: number; date: string };
-const duration = 2700;
+export type SavedRecordFeedback = { key: number; habitId: number; date: string; count: number };
 const focusFade = 'linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent)';
 const webFocus: ViewStyle & { backdropFilter: string; WebkitBackdropFilter: string; maskImage: string; WebkitMaskImage: string } = {
   backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', maskImage: focusFade, WebkitMaskImage: focusFade,
@@ -17,6 +16,8 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
   const progress = useRef(new Animated.Value(reduceMotion ? 0.5 : 0)).current;
   const [area, setArea] = useState<{ width: number; height: number }>();
   const hasArea = Boolean(area?.width && area.height);
+  const repeat = feedback.count > 1;
+  const duration = repeat ? 1750 : 2700;
 
   useEffect(() => {
     progress.setValue(reduceMotion ? 0.5 : 0);
@@ -24,26 +25,28 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
       toValue: 1, duration, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web',
     }) : undefined;
     animation?.start();
-    const burstTimes = animation && Platform.OS !== 'web' ? CONFETTI_BURST_TIMES_MS : [];
+    const burstTimes = animation && Platform.OS !== 'web' ? confettiBurstTimes(repeat) : [];
     if (burstTimes.length && AppState.currentState === 'active') prepareRecordHaptics();
     const haptics = burstTimes.map(at => setTimeout(() => {
-      if (AppState.currentState === 'active') void playRecordPulse(0.72, 36);
+      if (AppState.currentState === 'active') void playRecordPulse(repeat ? 0.55 : 0.72, repeat ? 24 : 36);
     }, at));
     const hide = setTimeout(() => onFinish(feedback.key), duration);
     return () => { clearTimeout(hide); haptics.forEach(clearTimeout); animation?.stop(); };
-  }, [feedback.key, hasArea, onFinish, progress, reduceMotion]);
+  }, [duration, feedback.key, hasArea, onFinish, progress, reduceMotion, repeat]);
 
   const opacity = progress.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0] });
   return <View pointerEvents="none" style={s.layer} onLayout={event => {
     const { width, height } = event.nativeEvent.layout;
     setArea(current => current?.width === width && current.height === height ? current : { width, height });
   }}>
-    <Animated.View aria-hidden style={[s.backdrop, Platform.OS === 'web' && webFocus, { opacity }]} />
-    {!reduceMotion && area && <RecordConfetti progress={progress} area={area} durationMs={duration} />}
+    {!repeat && !reduceMotion && <Animated.View aria-hidden style={[s.backdrop, Platform.OS === 'web' && webFocus, { opacity }]} />}
+    {!reduceMotion && hasArea && area && <RecordConfetti progress={progress} area={area} durationMs={duration} repeat={repeat} />}
     <View style={s.position}>
       <Animated.View style={[s.card, { opacity }]}>
         <Icon name="check" color="#fff8ff" size={22} />
-        <Text accessibilityLiveRegion="polite" style={s.title}>오늘의 첫 실천을 기록했어요.</Text>
+        <Text accessibilityLiveRegion="polite" style={s.title}>
+          {repeat ? `오늘 ${feedback.count.toLocaleString('ko-KR')}번째 실천도 기록했어요.` : '오늘의 첫 실천을 기록했어요.'}
+        </Text>
       </Animated.View>
     </View>
   </View>;
@@ -56,5 +59,5 @@ const s = StyleSheet.create({
   position: { position: 'absolute', top: '43%', left: 16, right: 16, alignItems: 'center' },
   card: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderRadius: 18,
     borderWidth: 1, borderColor: '#ffffff70', backgroundColor: '#563167', elevation: 6 },
-  title: { color: '#fffaff', fontSize: 15, fontWeight: '800' },
+  title: { flexShrink: 1, color: '#fffaff', fontSize: 15, fontWeight: '800' },
 });

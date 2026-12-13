@@ -11,8 +11,9 @@ const paperShapes = [
   'square', 'circle', 'ribbon', 'oval', 'star', 'square', 'pill', 'circle',
   'triangle', 'ribbon', 'twist', 'square', 'circle', 'oval', 'ribbon', 'pill',
 ] as const;
-const particlesPerBurst = 72;
-export const CONFETTI_BURST_TIMES_MS = [175, 325] as const;
+const FIRST_BURSTS = [175, 325] as const;
+const REPEAT_BURSTS = [28] as const;
+export const confettiBurstTimes = (repeat: boolean): readonly number[] => repeat ? REPEAT_BURSTS : FIRST_BURSTS;
 const releaseSpreadMs = 30;
 const launchFadeMs = 20;
 const ascentSteps = 8;
@@ -35,16 +36,17 @@ function makeRotation(initialSpread: number, minSweep: number, maxSweep: number)
   };
 }
 
-function makeBursts(durationMs: number) {
+function makeBursts(durationMs: number, repeat: boolean) {
+  const particlesPerBurst = repeat ? 30 : 72;
   const layout = patterns[Math.floor(Math.random() * patterns.length)];
   const firstEmoji = Math.floor(Math.random() * emojis.length);
 
-  return layout.map(({ origin, from, to }, burst) => {
-    const burstStartMs = CONFETTI_BURST_TIMES_MS[burst];
+  return confettiBurstTimes(repeat).map((burstStartMs, burst) => {
+    const { origin, from, to } = layout[burst];
     return Array.from({ length: particlesPerBurst }, (_, index) => {
       // Spread pieces into lanes so even a random burst reaches the edges.
       const lane = (index * 11 + burst * 5) % particlesPerBurst;
-      const shape = index === 11 ? 'emoji' : paperShapes[(index + burst * 3) % paperShapes.length];
+      const shape = !repeat && index === 11 ? 'emoji' : paperShapes[(index + burst * 3) % paperShapes.length];
       const isEmoji = shape === 'emoji';
       const size = index % 5 === 0 ? range(12, 19) : range(5, 11);
 
@@ -168,8 +170,10 @@ export function GoalConfetti() {
   );
 }
 
-export function RecordConfetti({ progress, area, durationMs }: { progress: Animated.Value; area: Area; durationMs: number }) {
-  const [bursts] = useState(() => makeBursts(durationMs));
+export function RecordConfetti({ progress, area, durationMs, repeat = false }: {
+  progress: Animated.Value; area: Area; durationMs: number; repeat?: boolean;
+}) {
+  const [bursts] = useState(() => makeBursts(durationMs, repeat));
   const paths = useMemo(() => bursts.map(burst => burst.map(piece => trajectory(piece, area))), [area, bursts]);
   const launchFade = launchFadeMs / durationMs;
 

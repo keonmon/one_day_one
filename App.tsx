@@ -98,8 +98,8 @@ function AppContent() {
     try {
       const count = await changeTodayCount(id, date, change);
       updateRecord(id, date, count);
-      if (change === 1 && count === 1) setFeedback({ key: ++feedbackKey.current, habitId: id, date });
-      if (count === 0) setFeedback(undefined);
+      if (change === 1) setFeedback({ key: ++feedbackKey.current, habitId: id, date, count });
+      else setFeedback(current => current?.habitId === id && current.date === date ? undefined : current);
     } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
   }
 

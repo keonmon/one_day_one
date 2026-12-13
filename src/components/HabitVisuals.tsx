@@ -32,7 +32,7 @@ export function blend(background: string, accent: string, opacity: number) {
 }
 
 export function practiceShade(c: Palette, count: number) {
-  return blend(c.surface, c.accent, [0.28, 0.48, 0.69, 1][Math.min(count, 4) - 1]);
+  return blend(c.surface, c.accent, [0.5, 0.65, 0.81, 1][Math.min(count, 4) - 1]);
 }
 
 export function emptyDayColor(isDark: boolean) { return isDark ? '#4B4347' : '#E9E4E2'; }
@@ -46,35 +46,29 @@ export function dayTextColor(background: string) {
   return r * 0.2126 + g * 0.7152 + b * 0.0722 >= 0.179 ? '#1a1618' : '#ffffff';
 }
 
-const COLOR_FAMILIES = [...new Set(HABIT_COLORS.map(color => color.family))];
 
 export function ColorPicker({ c, isDark, value, onChange, disabled }: {
   c: Palette; isDark: boolean; value: HabitColor; onChange: (color: HabitColor) => void; disabled?: boolean;
 }) {
-  return <View style={s.colorGroups} accessibilityRole="radiogroup" accessibilityLabel="습관 색상">
-    {COLOR_FAMILIES.map(family => <View key={family} style={s.colorGroup}>
-      <Text style={[styles.caption, { color: c.muted }]}>{family}</Text>
-      <View style={styles.wrap}>
-        {HABIT_COLORS.filter(color => color.family === family).map(color => {
-          const selected = color.id === value;
-          const theme = habitPalette(c, isDark, color.id);
-          return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
-            accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
-            onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? theme.accent : c.line,
-              backgroundColor: selected ? theme.soft : c.surface }]}>
-            <View style={s.sample} aria-hidden>
-              {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
-                backgroundColor: count ? practiceShade(theme, count) : emptyDayColor(isDark),
-              }]} />)}
-            </View>
-            {selected && <View style={[s.sampleCheck, { backgroundColor: theme.accent }]}>
-              <Icon name="check" color={theme.onAccent} size={9} />
-            </View>}
-            <Text style={[styles.caption, { color: c.ink }]}>{color.label}</Text>
-          </ActionPressable>;
-        })}
-      </View>
-    </View>)}
+  return <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="습관 색상">
+    {HABIT_COLORS.map(color => {
+      const selected = color.id === value;
+      const theme = habitPalette(c, isDark, color.id);
+      return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
+        accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
+        onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? theme.accent : c.line,
+          backgroundColor: selected ? theme.soft : c.surface }]}>
+        <View style={s.sample} aria-hidden>
+          {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
+            backgroundColor: count ? practiceShade(theme, count) : emptyDayColor(isDark),
+          }]} />)}
+        </View>
+        {selected && <View style={[s.sampleCheck, { backgroundColor: theme.accent }]}>
+          <Icon name="check" color={theme.onAccent} size={9} />
+        </View>}
+        <Text style={[styles.caption, { color: c.ink }]}>{color.label}</Text>
+      </ActionPressable>;
+    })}
   </View>;
 }
 
@@ -137,8 +131,6 @@ export const HabitYearGraph = React.memo(function HabitYearGraph({ c, isDark, ha
 });
 
 const s = StyleSheet.create({
-  colorGroups: { gap: 12 },
-  colorGroup: { gap: 4 },
   colorChoice: { minWidth: 53, minHeight: 58, padding: 4, alignItems: 'center', justifyContent: 'center',
     gap: 4, borderRadius: 10, borderWidth: 1 },
   sample: { width: 28, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
