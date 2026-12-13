@@ -3,9 +3,9 @@ import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switc
 import { HABIT_CATEGORIES, HABIT_CUES, HABIT_REASONS, ONBOARDING_INTRO } from '../content/onboarding';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { DEFAULT_HABIT_COLOR, type HabitColor } from '../domain/challenge';
-import { transferTitleKey, validTransferTitle, type TransferHabit } from '../domain/challengeTransfer';
+import { HabitTitleError, habitTitleIssue, type TransferHabit } from '../domain/challengeTransfer';
 import type { ReminderPermission } from '../services/reminderPermission';
-import { ColorPicker, habitPalette } from './HabitVisuals';
+import { ColorPicker } from './HabitVisuals';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, Panel, styles, WarmPanel, type Palette } from './ui';
 
@@ -27,10 +27,12 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
   const [reminder, setReminder] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [titleError, setTitleError] = useState('');
+  const [reminderError, setReminderError] = useState('');
   const locked = useRef(false);
   const scroller = useRef<ScrollViewInstance>(null);
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const theme = habitPalette(c, isDark, color);
+  const theme = c;
   const reminderTime = time ?? cue?.time ?? '20:00';
 
   function go(next: number) {
@@ -40,10 +42,24 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
     Keyboard.dismiss();
   }
 
-  function validateTitle() {
-    if (!validTransferTitle(title)) return '습관 이름을 60자 이내로 입력해 주세요.';
-    if (existingTitles.some(value => transferTitleKey(value) === transferTitleKey(title))) return '이미 사용 중인 습관 이름이에요.';
-    return '';
+  function showTitleError(message: string) {
+    if (step !== 1) go(1);
+    setTitleError(message);
+    if (step === 1) nameInput.current?.focus();
+  }
+
+  function changeReminder(enabled: boolean) {
+    setReminderError('');
+    if (!enabled || permission === 'granted') {
+      setReminder(enabled);
+      return;
+    }
+    void run(async () => {
+      const next = await onPermission();
+      if (next === 'granted') setReminder(true);
+      else setReminderError(next === 'error' ? '알림 상태를 확인하지 못했어요. 다시 시도해 주세요.'
+        : '기기 설정에서 ONE DAY ONE의 알림을 허용해 주세요.');
+    });
   }
 
   async function run(action: () => Promise<void>) {
@@ -52,20 +68,18 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
     setBusy(true);
     setError('');
     try { await action(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '다시 시도해 주세요.'); }
+    catch (cause) {
+      if (cause instanceof HabitTitleError) showTitleError(cause.message);
+      else setError(cause instanceof Error ? cause.message : '다시 시도해 주세요.');
+    }
     finally { locked.current = false; setBusy(false); }
   }
 
   function accept() {
     if (step === 0) return go(1);
     if (step === 2) return go(3);
-    const invalid = validateTitle();
-    if (invalid) {
-      if (step !== 1) go(1);
-      setError(invalid);
-      if (step === 1) nameInput.current?.focus();
-      return;
-    }
+    const invalid = habitTitleIssue(title, existingTitles);
+    if (invalid) return showTitleError(invalid);
     if (step === 1) return go(2);
     Keyboard.dismiss();
     void run(() => onCreate({ title: title.trim(), category: category.id, color, reminders: reminder && permission === 'granted'
@@ -91,14 +105,16 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
               setCategory(option);
               if (!customTitle) setTitle(option.title);
               if (option.id === '직접 입력') nameInput.current?.focus();
-              setError('');
+              setTitleError('');
             }} />)}
         </View>
         <Text style={[styles.caption, { color: theme.muted }]}>습관 이름</Text>
-        <TextInput ref={nameInput} accessibilityLabel="습관 이름" maxLength={60} value={title} editable={!busy}
-          onChangeText={value => { setTitle(value); setCustomTitle(true); setError(''); }}
+        <TextInput ref={nameInput} accessibilityLabel="습관 이름" accessibilityHint={titleError || undefined}
+          autoFocus={Boolean(titleError)} maxLength={60} value={title} editable={!busy}
+          onChangeText={value => { setTitle(value); setCustomTitle(true); setTitleError(''); }}
           placeholder="예: 잠들기 전에 책 한 쪽 읽기" placeholderTextColor={theme.muted}
-          style={[styles.input, { color: theme.ink, borderColor: theme.line, backgroundColor: theme.bg }]} />
+          style={[styles.input, { color: theme.ink, borderColor: titleError ? theme.danger : theme.line, backgroundColor: theme.bg }]} />
+        {!!titleError && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: theme.danger }]}>{titleError}</Text>}
       </Panel>}
       {step === 2 && <>
         <Panel c={theme}>
@@ -109,9 +125,23 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
         </Panel>
         <Panel c={theme}>
           <Text style={[styles.section, { color: theme.ink }]}>언제 한 번 해보기 좋을까요?</Text>
+          <View style={styles.row}>
+            <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]}>매일 알림</Text>
+            <Switch accessibilityLabel="매일 알림" value={reminder && permission === 'granted'}
+              disabled={busy || permission === 'checking' || permission === 'unsupported'}
+              trackColor={{ true: theme.accent, false: theme.line }} onValueChange={changeReminder} />
+          </View>
+          {permission === 'unsupported' && <Text style={[styles.caption, { color: theme.muted }]}>
+            {preview ? '미리보기에서는 알림을 예약하지 않아요.' : '이 환경에서는 알림을 예약할 수 없어요.'}
+          </Text>}
+          {!!reminderError && permission !== 'granted' && <Text accessibilityLiveRegion="polite"
+            style={[styles.caption, { color: theme.danger }]}>{reminderError}</Text>}
           {HABIT_CUES.map(option => <Button key={option.label} c={theme} label={option.label} pressed={cue === option}
             tone={cue === option ? 'primary' : 'outline'} onPress={() => { setCue(cue === option ? undefined : option); setTime(undefined); }} />)}
-          <Text style={[styles.caption, { color: theme.muted }]}>알림을 켜면 고른 시간대에 맞춰 시각을 제안해요.</Text>
+          {permission !== 'unsupported' && (reminder && permission === 'granted'
+            ? <Button c={theme} label={`${reminderTime} 알림 시간 변경`} icon="clock"
+              disabled={busy} onPress={() => setTimePicker(true)} />
+            : <Text style={[styles.caption, { color: theme.muted }]}>알림을 켜면 고른 시간대에 맞춰 시각을 제안해요.</Text>)}
         </Panel>
         <WarmPanel c={theme}>
           <Text style={[styles.section, { color: theme.ink }]}>첫 실천을 작게 정해 보세요</Text>
@@ -124,23 +154,6 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
           <Text style={[styles.caption, { color: theme.muted }]}>그래프와 캘린더에 사용할 색상</Text>
           <ColorPicker c={theme} isDark={isDark} value={color} onChange={setColor} disabled={busy} />
         </Panel>
-        {permission !== 'unsupported' && <Panel c={theme}>
-          <View style={styles.row}>
-            <Text style={[styles.section, { color: theme.ink, flex: 1 }]}>매일 알림</Text>
-            <Switch accessibilityLabel="매일 알림" value={reminder && permission === 'granted'} disabled={busy || permission === 'checking'}
-              trackColor={{ true: theme.accent, false: theme.line }} onValueChange={enabled => {
-                if (!enabled) return setReminder(false);
-                if (permission === 'granted') return setReminder(true);
-                void run(async () => {
-                  const next = await onPermission();
-                  if (next === 'granted') setReminder(true);
-                  else setError('기기 설정에서 ONE DAY ONE의 알림을 허용해 주세요.');
-                });
-              }} />
-          </View>
-          {reminder && permission === 'granted' && <Button c={theme} label={`${reminderTime} 알림 시간 변경`} icon="clock"
-            disabled={busy} onPress={() => setTimePicker(true)} />}
-        </Panel>}
       </>}
     </ScrollView>
     <View style={[s.footer, { borderColor: theme.line, backgroundColor: theme.bg }]}>
@@ -148,7 +161,7 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
       <View style={styles.row}>
         {step === 0 || (onboarding && step === 1) ? <Button c={theme} label={preview ? '닫기' : '나중에'} disabled={busy}
           onPress={() => void run(async () => { await onExit(); })} /> : <Button c={theme} label="이전" disabled={busy} onPress={() => step === 1 ? onExit() : go(step - 1)} />}
-        <Button c={theme} label={busy ? '처리 중…' : step === 3 ? preview ? '미리보기 닫기' : '습관 시작하기' : step === 0 ? '첫 습관 만들기' : step === 2 && !reason && !cue ? '건너뛰기' : '다음'}
+        <Button c={theme} label={busy ? '처리 중…' : step === 3 ? preview ? '미리보기 닫기' : '습관 시작하기' : step === 0 ? '첫 습관 만들기' : step === 2 && !reason && !cue && !reminder ? '건너뛰기' : '다음'}
           tone="primary" disabled={busy} onPress={accept} style={s.flex} />
       </View>
     </View>

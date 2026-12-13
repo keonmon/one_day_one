@@ -62,7 +62,6 @@ function AppContent() {
   const selected = 'id' in screen ? habits.find(habit => habit.id === screen.id) : undefined;
   const selectedRecords = selected ? records[selected.id] ?? EMPTY_RECORDS : EMPTY_RECORDS;
   const calendarHabits = selected && isArchived(selected) ? archived : active;
-  const activeIndex = active.findIndex(habit => habit.id === selected?.id);
   const ads = useAdMob(onboarded === true && !preview);
 
   const finishLaunch = useCallback(() => setLaunchVisible(false), []);
@@ -168,8 +167,7 @@ function AppContent() {
       permission={permission} onPermission={() => refreshPermission(true)} failures={reminderScheduleFailures} onReminderSync={syncReminders}
       onColor={async color => { await setHabitColor(selected.id, color); updateHabit(selected.id, { color }); }}
       onArchive={value => archiveHabit(selected.id, value)} onDelete={() => remove(selected.id, isArchived(selected))}
-      primary={selected.id === primaryId} onPrimary={() => makePrimary(selected.id)} onMove={step => move(selected.id, step)}
-      canMoveUp={activeIndex > 1} canMoveDown={activeIndex > 0 && activeIndex < active.length - 1} />
+      primary={selected.id === primaryId} onPrimary={() => makePrimary(selected.id)} />
     : <View style={s.center}><Button c={c} label="홈으로" onPress={goHome} /></View>;
 
   return <View style={s.fill}>

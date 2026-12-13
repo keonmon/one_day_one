@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import {
-  addDays, dayNumber, HABIT_COLORS, isPausedOn, mondayIndex, type DayRecord, type Habit, type HabitColor,
+  addDays, dayNumber, DEFAULT_HABIT_COLOR, HABIT_COLORS, isPausedOn, mondayIndex, type DayRecord, type Habit, type HabitColor,
 } from '../domain/challenge';
 import { Icon } from './Icon';
 import { ActionPressable, styles, type Palette } from './ui';
@@ -11,8 +11,10 @@ const CELL = 12;
 const GAP = 3;
 const COLUMN = CELL + GAP;
 
+const FALLBACK_HABIT_COLOR = HABIT_COLORS.find(option => option.id === DEFAULT_HABIT_COLOR) ?? HABIT_COLORS[0];
+
 export function habitPalette(c: Palette, isDark: boolean, colorId: HabitColor): Palette {
-  const color = HABIT_COLORS.find(option => option.id === colorId) ?? HABIT_COLORS[0];
+  const color = HABIT_COLORS.find(option => option.id === colorId) ?? FALLBACK_HABIT_COLOR;
   const accent = isDark ? color.dark : color.light;
   return { ...c, accent, onAccent: isDark ? '#162121' : '#ffffff', soft: blend(c.surface, accent, isDark ? 0.16 : 0.1) };
 }
@@ -44,28 +46,35 @@ export function dayTextColor(background: string) {
   return r * 0.2126 + g * 0.7152 + b * 0.0722 >= 0.179 ? '#1a1618' : '#ffffff';
 }
 
+const COLOR_FAMILIES = [...new Set(HABIT_COLORS.map(color => color.family))];
+
 export function ColorPicker({ c, isDark, value, onChange, disabled }: {
   c: Palette; isDark: boolean; value: HabitColor; onChange: (color: HabitColor) => void; disabled?: boolean;
 }) {
-  return <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="습관 색상">
-    {HABIT_COLORS.map(color => {
-      const selected = color.id === value;
-      const theme = habitPalette(c, isDark, color.id);
-      return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
-        accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
-        onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? theme.accent : c.line,
-          backgroundColor: selected ? theme.soft : c.surface }]}>
-        <View style={s.sample} aria-hidden>
-          {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
-            backgroundColor: count ? practiceShade(theme, count) : emptyDayColor(isDark),
-          }]} />)}
-        </View>
-        {selected && <View style={[s.sampleCheck, { backgroundColor: theme.accent }]}>
-          <Icon name="check" color={theme.onAccent} size={9} />
-        </View>}
-        <Text style={[styles.caption, { color: c.ink }]}>{color.label}</Text>
-      </ActionPressable>;
-    })}
+  return <View style={s.colorGroups} accessibilityRole="radiogroup" accessibilityLabel="습관 색상">
+    {COLOR_FAMILIES.map(family => <View key={family} style={s.colorGroup}>
+      <Text style={[styles.caption, { color: c.muted }]}>{family}</Text>
+      <View style={styles.wrap}>
+        {HABIT_COLORS.filter(color => color.family === family).map(color => {
+          const selected = color.id === value;
+          const theme = habitPalette(c, isDark, color.id);
+          return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
+            accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
+            onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? theme.accent : c.line,
+              backgroundColor: selected ? theme.soft : c.surface }]}>
+            <View style={s.sample} aria-hidden>
+              {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
+                backgroundColor: count ? practiceShade(theme, count) : emptyDayColor(isDark),
+              }]} />)}
+            </View>
+            {selected && <View style={[s.sampleCheck, { backgroundColor: theme.accent }]}>
+              <Icon name="check" color={theme.onAccent} size={9} />
+            </View>}
+            <Text style={[styles.caption, { color: c.ink }]}>{color.label}</Text>
+          </ActionPressable>;
+        })}
+      </View>
+    </View>)}
   </View>;
 }
 
@@ -128,6 +137,8 @@ export const HabitYearGraph = React.memo(function HabitYearGraph({ c, isDark, ha
 });
 
 const s = StyleSheet.create({
+  colorGroups: { gap: 12 },
+  colorGroup: { gap: 4 },
   colorChoice: { minWidth: 53, minHeight: 58, padding: 4, alignItems: 'center', justifyContent: 'center',
     gap: 4, borderRadius: 10, borderWidth: 1 },
   sample: { width: 28, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },

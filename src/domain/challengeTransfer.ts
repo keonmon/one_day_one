@@ -17,6 +17,17 @@ export type TransferHabit = Pick<Habit, 'title' | 'category' | 'startDate' | 'co
 export const transferTitleKey = (title: string) => title.trim().toLowerCase();
 export const validTransferTitle = (title: string) => Boolean(title.trim()) && title.trim().length <= 60;
 
+export class HabitTitleError extends Error {}
+
+export function habitTitleIssue(title: string, existingTitles: readonly string[] = []) {
+  if (!title.trim()) return '습관 이름을 입력해 주세요.';
+  if (!validTransferTitle(title)) return '습관 이름은 60자까지 입력할 수 있어요.';
+  if (existingTitles.some(value => transferTitleKey(value) === transferTitleKey(title))) {
+    return '이미 사용 중인 습관 이름이에요.';
+  }
+  return '';
+}
+
 export function isObject(input: unknown): input is Record<string, unknown> {
   return input !== null && typeof input === 'object' && !Array.isArray(input);
 }

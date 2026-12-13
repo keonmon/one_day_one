@@ -3,7 +3,7 @@ import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getLastChallengeExport, getLastChallengeImport, importChallenge, listChallengeReminders, listRecords, setLastChallengeExport } from '../data/database';
 import { localDateKey, type Habit } from '../domain/challenge';
-import { readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferHabit } from '../domain/challengeTransfer';
+import { habitTitleIssue, readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferHabit } from '../domain/challengeTransfer';
 import { openGoogleDrive, pickChallengeFile, saveChallengeFile, type TransferLocation } from '../services/challengeTransferFiles';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
@@ -172,8 +172,9 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
                 </ActionPressable>;
               })}
             </>}
-            {!exporting && !rows.length && <Text style={[styles.bodyText, { color: c.muted }]}>ONE DAY ONE에서 내보낸 파일을 골라 주세요. 가져오기 전에 기록 수와 습관 이름을 확인할 수 있어요.</Text>}
             {!exporting && !rows.length && <>
+              <Text style={[styles.bodyText, { color: c.muted }]}>ONE DAY ONE에서 내보낸 JSON 파일을 골라 주세요. 가져오기 전에 기록 수와 습관 이름을 확인할 수 있어요.</Text>
+              <Text style={[styles.caption, { color: c.ink }]}>파일 이름 예시{'\n'}one-day-one-2026-12-14-mj2abc.json</Text>
               <Button c={c} label="기기에서 파일 선택" disabled={busy} onPress={() => void run(() => openPicker('device'))} />
               {Platform.OS === 'web' ? <Panel c={c}>
                 <Text style={[styles.caption, { color: c.muted }]}>클라우드에서 JSON 파일을 다운로드한 뒤 위의 ‘기기에서 파일 선택’을 눌러 주세요.</Text>
@@ -227,7 +228,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
               </View>
             </Panel>}
             {!exporting && rows.length > 0 && !results && <>
-              <Text style={[styles.bodyText, { color: c.muted }]}>선택한 항목은 새 습관로 추가해요. 기존 습관는 그대로 남아요. 같은 이름은 바꿔 추가하거나 건너뛸 수 있어요.</Text>
+              <Text style={[styles.bodyText, { color: c.muted }]}>선택한 항목은 새 습관으로 추가해요. 기존 습관은 그대로 남아요. 같은 이름은 바꿔 추가하거나 건너뛸 수 있어요.</Text>
               {rows.map(({ challenge, title, selected: checked }, i) => <Panel c={c} key={i}>
                 <Button c={c} label={challenge.title} accessibilityLabel={`${i + 1}번째 습관 ${challenge.title}`}
                   pressed={checked} tone={checked ? 'primary' : 'quiet'} disabled={busy}
@@ -237,8 +238,13 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
                   <Text style={[styles.caption, { color: c.ink }]}>추가할 이름</Text>
                   <TextInput accessibilityLabel={`${i + 1}번째 습관 추가할 이름`} maxLength={60} value={title}
                     editable={!busy} onChangeText={value => updateRow(i, { title: value })}
-                    style={[styles.input, { color: c.ink, backgroundColor: c.bg, borderColor: c.line }]} />
-                  {conflicts[i] && <Text style={[styles.caption, { color: c.danger }]}>같은 이름이에요. 이름을 바꾸지 않으면 건너뛰어요.</Text>}
+                    style={[styles.input, { color: c.ink, backgroundColor: c.bg,
+                      borderColor: !validTransferTitle(title) || conflicts[i] ? c.danger : c.line }]} />
+                  {!validTransferTitle(title) ? <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>
+                    {habitTitleIssue(title)}
+                  </Text> : conflicts[i] && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>
+                    같은 이름이에요. 이름을 바꾸지 않으면 건너뛰어요.
+                  </Text>}
                 </>}
               </Panel>)}
               <Button c={c} label="선택한 습관 가져오기" tone="primary"

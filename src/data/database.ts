@@ -3,7 +3,7 @@ import {
   canRecordToday, DEFAULT_HABIT_COLOR, isHabitColor, legacyArchivePeriods, localDateKey, MAX_DAILY_COUNT, nextArchivePeriods,
   type DayRecord, type Habit, type HabitColor,
 } from '../domain/challenge';
-import { parseArchivePeriods, transferTitleKey, validTransferTitle, type TransferHabit } from '../domain/challengeTransfer';
+import { HabitTitleError, habitTitleIssue, parseArchivePeriods, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 
@@ -198,9 +198,9 @@ async function insertHabit(tx: SQLite.SQLiteDatabase, habit: TransferHabit) {
 
 export function createHabit(habit: TransferHabit, finishOnboarding = false) {
   return writeTransaction(async tx => {
-    if (!validTransferTitle(habit.title)) throw new Error('습관 이름을 60자 이내로 입력해 주세요.');
     const rows = await tx.getAllAsync<{ title: string }>('SELECT title FROM challenges');
-    if (rows.some(row => transferTitleKey(row.title) === transferTitleKey(habit.title))) throw new Error('이미 사용 중인 습관 이름이에요.');
+    const titleIssue = habitTitleIssue(habit.title, rows.map(row => row.title));
+    if (titleIssue) throw new HabitTitleError(titleIssue);
     const id = await insertHabit(tx, habit);
     if (finishOnboarding) await tx.runAsync(SETTING, 'onboarding_complete', 'true');
     return id;

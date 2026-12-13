@@ -26,12 +26,12 @@
     },
     "plugins": [
       ["expo-splash-screen", {
-        "backgroundColor": "#FFF2E5",
+        "backgroundColor": "#F6D3CD",
         "image": "./assets/splash-brand.png",
-        "imageWidth": 150,
+        "imageWidth": 180,
         "dark": {
-          "backgroundColor": "#603860",
-          "image": "./assets/icon-dark.png"
+          "backgroundColor": "#37202F",
+          "image": "./assets/splash-brand-dark.png"
         }
       }],
       "expo-sqlite",

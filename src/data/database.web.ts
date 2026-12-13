@@ -2,7 +2,7 @@ import {
   canRecordToday, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, localDateKey, MAX_DAILY_COUNT,
   nextArchivePeriods, type DayRecord, type Habit, type HabitColor,
 } from '../domain/challenge';
-import { isObject, parseArchivePeriods, transferTitleKey, validTransferTitle, type TransferHabit } from '../domain/challengeTransfer';
+import { HabitTitleError, habitTitleIssue, isObject, parseArchivePeriods, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 
@@ -135,8 +135,8 @@ function insertHabit(data: WebStore, habit: TransferHabit, importedOn?: string):
 
 export async function createHabit(habit: TransferHabit, finishOnboarding = false) {
   const data = store();
-  if (!validTransferTitle(habit.title)) throw new Error('습관 이름을 60자 이내로 입력해 주세요.');
-  if (data.challenges.some(row => transferTitleKey(row.title) === transferTitleKey(habit.title))) throw new Error('이미 사용 중인 습관 이름이에요.');
+  const titleIssue = habitTitleIssue(habit.title, data.challenges.map(row => row.title));
+  if (titleIssue) throw new HabitTitleError(titleIssue);
   const next = insertHabit(data, habit);
   persist(finishOnboarding ? { ...next, settings: { ...next.settings, onboarding_complete: 'true' } } : next);
   return data.nextChallengeId;
