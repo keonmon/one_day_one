@@ -1,83 +1,82 @@
-import { applyRecordOutcome, canEditChallengeDate, isDateKey, type Challenge, type ChallengePlan, type DayRecord } from '../domain/challenge';
-import { transferTitleKey, type TransferChallenge } from '../domain/challengeTransfer';
-import type { OnboardingPlan } from '../content/onboarding';
-import { DEFAULT_EVALUATIONS, EVALUATION_COPY_KEY, type Evaluation } from '../content/evaluations';
-import { demoChallenges, uniqueDemoTitle } from './demoChallenges';
+import {
+  canRecordToday, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, localDateKey, MAX_DAILY_COUNT,
+  nextArchivePeriods, type DayRecord, type Habit, type HabitColor,
+} from '../domain/challenge';
+import { isObject, parseArchivePeriods, transferTitleKey, validTransferTitle, type TransferHabit } from '../domain/challengeTransfer';
+import { demoHabits, uniqueDemoTitle } from './demoChallenges';
+import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 
-export type ChallengeReminder = {
-  id: number;
-  challengeId: number;
-  time: string;
-  message: string;
-  enabled: boolean;
-};
-
+export type ChallengeReminder = { id: number; challengeId: number; time: string; message: string; enabled: boolean };
 type WebStore = {
-  challenges: Challenge[];
+  challenges: Habit[];
   records: Record<number, DayRecord[]>;
   reminders: ChallengeReminder[];
   settings: Record<string, string>;
-  evaluations: Evaluation[];
   nextChallengeId: number;
   nextReminderId: number;
 };
 
 const STORAGE_KEY = `one-day-one.web-preview.${process.env.EXPO_PUBLIC_PREVIEW_ID || 'local'}.v1`;
-const emptyStore = (): WebStore => ({
-  challenges: [],
-  records: {},
-  reminders: [],
-  settings: {},
-  evaluations: [],
-  nextChallengeId: 1,
-  nextReminderId: 1,
-});
-
 let state: WebStore | undefined;
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isDayRecord(value: unknown): value is DayRecord {
-  return isObject(value) && isDateKey(value.date) && (value.outcome === 'success' || value.outcome === 'failure');
-}
-
 function parseStore(saved: string | null): WebStore {
-  if (!saved) return emptyStore();
+  const data: WebStore = { challenges: [], records: {}, reminders: [], settings: {}, nextChallengeId: 1, nextReminderId: 1 };
+  if (!saved) return data;
   let input: unknown;
   try { input = JSON.parse(saved); }
-  catch { return emptyStore(); }
-  if (!isObject(input)) return emptyStore();
-
-  const settings = isObject(input.settings)
-    ? Object.fromEntries(Object.entries(input.settings).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-    : {};
-  const records = isObject(input.records)
-    ? Object.fromEntries(Object.entries(input.records).flatMap(([id, rows]) =>
-        /^\d+$/.test(id) && Array.isArray(rows) ? [[id, rows.filter(isDayRecord)]] : []))
-    : {};
-  const reminders: ChallengeReminder[] = Array.isArray(input.reminders) ? input.reminders : [];
-  const challenges: Challenge[] = Array.isArray(input.challenges) ? input.challenges : [];
-  if (!settings.last_challenge_import) {
-    const latest = challenges.reduce((date, item) => item?.importedOn && item.importedOn > date ? item.importedOn : date, '');
-    if (latest) settings.last_challenge_import = latest;
+  catch { return data; }
+  if (!isObject(input)) return data;
+  if (isObject(input.settings)) {
+    data.settings = Object.fromEntries(Object.entries(input.settings).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   }
-  return {
-    challenges: Array.isArray(input.reminders) ? challenges.map(challenge => withReminderSummary(challenge, reminders)) : challenges,
-    records, reminders, settings,
-    evaluations: Array.isArray(input.evaluations) ? input.evaluations : [],
-    nextChallengeId: nextId(input.nextChallengeId, challenges),
-    nextReminderId: nextId(input.nextReminderId, reminders),
-  };
+  if (Array.isArray(input.reminders)) {
+    data.reminders = input.reminders.filter((row): row is ChallengeReminder => isObject(row) && typeof row.id === 'number'
+      && Number.isSafeInteger(row.id) && typeof row.challengeId === 'number' && Number.isSafeInteger(row.challengeId)
+      && typeof row.time === 'string' && typeof row.message === 'string' && typeof row.enabled === 'boolean');
+  }
+  if (Array.isArray(input.challenges)) {
+    const legacyMessages = new Map<number, string>();
+    for (const row of input.challenges) {
+      if (!isObject(row) || typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || !isDateKey(row.startDate)
+        || typeof row.title !== 'string' || typeof row.category !== 'string') continue;
+      const { id, title, category, startDate } = row;
+      if (isObject(row.plan) && typeof row.plan.response === 'string') legacyMessages.set(id, row.plan.response);
+      data.challenges.push({
+        id, title, category, startDate, color: isHabitColor(row.color) ? row.color : DEFAULT_HABIT_COLOR,
+        archivePeriods: parseArchivePeriods(row.archivePeriods, startDate) ?? legacyArchivePeriods(startDate, row.targetDays, row.status),
+        importedOn: isDateKey(row.importedOn) ? row.importedOn : undefined, ...summaryFor(data.reminders.filter(reminder => reminder.challengeId === id)),
+      });
+    }
+    data.reminders = data.reminders.map(row => legacyMessages.get(row.challengeId) === row.message
+      ? { ...row, message: DEFAULT_REMINDER_MESSAGE } : row);
+  }
+  if (isObject(input.records)) {
+    for (const [id, rows] of Object.entries(input.records)) {
+      if (!/^\d+$/.test(id) || !Array.isArray(rows)) continue;
+      const byDate = new Map<string, DayRecord>();
+      for (const row of rows) {
+        if (!isObject(row) || !isDateKey(row.date) || row.outcome === 'failure') continue;
+        const count = row.outcome === 'success' ? 1 : row.count;
+        if (isRecordCount(count)) byDate.set(row.date, { date: row.date, count });
+      }
+      data.records[Number(id)] = [...byDate.values()];
+    }
+  }
+  if (!data.settings.last_challenge_import) {
+    const latest = data.challenges.flatMap(item => item.importedOn ?? []).sort().at(-1);
+    if (latest) data.settings.last_challenge_import = latest;
+  }
+  data.nextChallengeId = nextId(input.nextChallengeId, data.challenges);
+  data.nextReminderId = nextId(input.nextReminderId, data.reminders);
+  return data;
 }
 
 function nextId(saved: unknown, rows: { id: number }[]) {
-  const minimum = rows.reduce((next, row) => Number.isSafeInteger(row?.id) ? Math.max(next, row.id + 1) : next, 1);
+  const minimum = rows.reduce((next, row) => Math.max(next, row.id + 1), 1);
   return typeof saved === 'number' && Number.isSafeInteger(saved) ? Math.max(saved, minimum) : minimum;
 }
 
-function store(): WebStore {
+function store() {
   state ??= parseStore(typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY));
   return state;
 }
@@ -91,249 +90,137 @@ function persist(data: WebStore) {
   state = data;
 }
 
-export async function getOnboardingComplete() {
-  return store().settings.onboarding_complete === 'true';
-}
-export async function getThemePreference() {
-  const theme = store().settings.theme;
-  if (theme === 'dark') return true;
-  if (theme === 'light') return false;
-}
-export async function setThemePreference(isDark: boolean | undefined) {
+function setSetting(key: string, value: string) {
   const data = store();
-  const theme = isDark === undefined ? 'system' : isDark ? 'dark' : 'light';
-  persist({ ...data, settings: { ...data.settings, theme } });
-}
-export async function listEvaluations(): Promise<Evaluation[]> {
-  const data = store();
-  if (data.settings[EVALUATION_COPY_KEY]) return data.evaluations.map(rule => ({ ...rule }));
-  const updated = new Map(data.evaluations.map(rule => [rule.minRate, rule]));
-  DEFAULT_EVALUATIONS.forEach(rule => updated.set(rule.minRate, rule));
-  const evaluations = [...updated.values()];
-  persist({ ...data, evaluations, settings: { ...data.settings, [EVALUATION_COPY_KEY]: 'true' } });
-  return evaluations.map(rule => ({ ...rule }));
+  persist({ ...data, settings: { ...data.settings, [key]: value } });
 }
 
-export async function getOnboardingDraft(): Promise<OnboardingPlan | undefined> {
-  const draft = store().settings.onboarding_draft;
-  if (!draft) return undefined;
-  try {
-    const value: unknown = JSON.parse(draft);
-    if (!isObject(value) || !isObject(value.goal)) return;
-    const { category, title } = value.goal;
-    if (typeof value.reason === 'string' && typeof value.response === 'string'
-      && (category === '금연' || category === '금주' || category === '카페인 프리' || category === '나만의 챌린지')
-      && (title === undefined || typeof title === 'string')) return { goal: { category, title }, reason: value.reason, response: value.response };
-  } catch { return undefined; }
+export async function getThemePreference() {
+  const theme = store().settings.theme;
+  return theme === 'dark' ? true : theme === 'light' ? false : undefined;
 }
-export async function setOnboardingComplete(draft?: OnboardingPlan) {
-  const data = store();
-  const settings: WebStore['settings'] = { ...data.settings, onboarding_complete: 'true' };
-  if (draft) settings.onboarding_draft = JSON.stringify(draft);
-  persist({ ...data, settings });
-}
-export async function getPrimaryChallengeId() {
-  return Number(store().settings.primary_challenge) || null;
-}
-export async function setPrimaryChallengeId(id: number | null, ids: number[]) {
-  const data = store();
-  if (id !== null && !data.challenges.some(challenge => challenge.id === id && challenge.status === 'active')) return false;
-  persist({ ...data, settings: { ...data.settings,
-    primary_challenge: id === null ? '' : String(id), challenge_order: JSON.stringify(ids),
-  } });
-  return true;
-}
-export async function getChallengeOrder(): Promise<number[]> {
+export async function setThemePreference(isDark: boolean | undefined) { setSetting('theme', isDark === undefined ? 'system' : isDark ? 'dark' : 'light'); }
+export async function getOnboardingComplete() { return store().settings.onboarding_complete === 'true'; }
+export async function setOnboardingComplete() { setSetting('onboarding_complete', 'true'); }
+export async function getLastChallengeExport() { return store().settings.last_challenge_export; }
+export async function getLastChallengeImport() { return store().settings.last_challenge_import; }
+export async function setLastChallengeExport(date: string) { setSetting('last_challenge_export', date); }
+export async function getPrimaryHabitId() { return Number(store().settings.primary_challenge) || null; }
+export async function setPrimaryHabitId(id: number | null) { setSetting('primary_challenge', id === null ? '' : String(id)); }
+export async function getHabitOrder(): Promise<number[]> {
   const saved = store().settings.challenge_order;
   if (!saved) return [];
   try {
-    const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) ? parsed.filter(Number.isSafeInteger) : [];
+    const value: unknown = JSON.parse(saved);
+    return Array.isArray(value) ? value.filter(Number.isSafeInteger) : [];
   } catch { return []; }
 }
-export async function setChallengeOrder(ids: number[]) {
-  const data = store();
-  persist({ ...data, settings: { ...data.settings, challenge_order: JSON.stringify(ids) } });
-}
-export async function completeChallenge(id: number) {
-  updateChallenge(id, { status: 'completed' });
-}
-export async function listAllRecords(): Promise<Record<number, DayRecord[]>> {
-  return Object.fromEntries(Object.entries(store().records).map(([id, rows]) => [id, rows.map(row => ({ ...row }))]));
-}
+export async function setHabitOrder(ids: number[]) { setSetting('challenge_order', JSON.stringify(ids)); }
 
-export async function listChallenges(): Promise<Challenge[]> {
-  return [...store().challenges].sort((a, b) => a.id - b.id);
-}
+export async function listHabits() { return [...store().challenges].sort((a, b) => a.id - b.id); }
+export async function listAllRecords(): Promise<Record<number, DayRecord[]>> { return store().records; }
+export async function listRecords(id: number) { return [...(store().records[id] ?? [])].sort((a, b) => a.date.localeCompare(b.date)); }
 
-export async function listChallengeReminders(challengeId: number): Promise<ChallengeReminder[]> {
-  return store().reminders
-    .filter(reminder => reminder.challengeId === challengeId)
-    .sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
-}
-
-export async function getLastChallengeExport() {
-  return store().settings.last_challenge_export;
-}
-
-export async function setLastChallengeExport(date: string) {
-  const data = store();
-  persist({ ...data, settings: { ...data.settings, last_challenge_export: date } });
-}
-
-export async function getLastChallengeImport() {
-  return store().settings.last_challenge_import;
-}
-
-export async function importChallenge(challenge: TransferChallenge, title: string, importedOn: string) {
-  const data = store();
-  if (data.challenges.some(item => transferTitleKey(item.title) === transferTitleKey(title))) return false;
-
-  const { records, reminders, ...fields } = challenge;
+function insertHabit(data: WebStore, habit: TransferHabit, importedOn?: string): WebStore {
+  const { records, reminders, ...fields } = habit;
   const id = data.nextChallengeId;
-  persist({
+  return {
     ...data,
-    settings: { ...data.settings, last_challenge_import: importedOn },
-    challenges: [...data.challenges, {
-      ...fields, id, title: title.trim(), importedOn, ...reminderSummary(reminders),
-    }],
+    challenges: [...data.challenges, { ...fields, id, importedOn, title: habit.title.trim(), ...summaryFor(reminders) }],
     records: { ...data.records, [id]: records },
-    reminders: [...data.reminders, ...reminders.map((reminder, index) => ({
-      ...reminder, id: data.nextReminderId + index, challengeId: id,
-    }))],
-    nextChallengeId: id + 1,
-    nextReminderId: data.nextReminderId + reminders.length,
-  });
+    reminders: [...data.reminders, ...reminders.map((reminder, index) => ({ ...reminder, id: data.nextReminderId + index, challengeId: id }))],
+    nextChallengeId: id + 1, nextReminderId: data.nextReminderId + reminders.length,
+  };
+}
+
+export async function createHabit(habit: TransferHabit, finishOnboarding = false) {
+  const data = store();
+  if (!validTransferTitle(habit.title)) throw new Error('습관 이름을 60자 이내로 입력해 주세요.');
+  if (data.challenges.some(row => transferTitleKey(row.title) === transferTitleKey(habit.title))) throw new Error('이미 사용 중인 습관 이름이에요.');
+  const next = insertHabit(data, habit);
+  persist(finishOnboarding ? { ...next, settings: { ...next.settings, onboarding_complete: 'true' } } : next);
+  return data.nextChallengeId;
+}
+
+export async function importChallenge(habit: TransferHabit, title: string, importedOn: string) {
+  const data = store();
+  if (data.challenges.some(row => transferTitleKey(row.title) === transferTitleKey(title))) return false;
+  persist({ ...insertHabit(data, { ...habit, title }, importedOn), settings: { ...data.settings, last_challenge_import: importedOn } });
   return true;
 }
 
-export async function createChallenge(title: string, category: string, startDate: string, reminders: { time: string; message: string }[],
-  plan?: ChallengePlan, finishOnboarding = false) {
-  const current = store();
-  const normalized = title.trim();
-  if (current.challenges.some(challenge => challenge.title.trim().toLocaleLowerCase() === normalized.toLocaleLowerCase())) {
-    throw new Error('이미 사용 중인 챌린지 이름입니다.');
-  }
-
-  const data = { ...current, challenges: [...current.challenges], reminders: [...current.reminders], settings: { ...current.settings } };
-  const id = data.nextChallengeId++;
-  data.challenges.push({
-    id,
-    title: normalized,
-    category,
-    startDate,
-    targetDays: 30,
-    status: 'active',
-    ...reminderSummary(reminders.map(reminder => ({ ...reminder, enabled: true }))),
-    plan,
-  });
-  for (const { time, message } of reminders) {
-    data.reminders.push({
-      id: data.nextReminderId++,
-      challengeId: id,
-      time,
-      message: message.trim(),
-      enabled: true,
-    });
-  }
-  if (finishOnboarding) {
-    data.settings.onboarding_complete = 'true';
-    delete data.settings.onboarding_draft;
-  }
-  persist(data);
-  return id;
-}
-
-export async function setChallengePlan(id: number, plan?: ChallengePlan) {
-  updateChallenge(id, { plan });
-}
-
-export async function addChallengeReminder(challengeId: number, time: string, message: string) {
+export async function changeTodayCount(id: number, date: string, change: 1 | -1) {
   const data = store();
-  if (!data.challenges.some(item => item.id === challengeId)) throw new Error('챌린지를 찾지 못했어요.');
-  const id = data.nextReminderId;
-  persistReminders({ ...data, nextReminderId: id + 1 }, challengeId,
-    [...data.reminders, { id, challengeId, time, message: message.trim(), enabled: true }]);
+  const habit = data.challenges.find(item => item.id === id);
+  if (!habit || date !== localDateKey() || !canRecordToday(habit, date)) throw new Error('진행 중인 습관의 오늘 기록만 변경할 수 있어요.');
+  const previous = data.records[id] ?? [];
+  const count = Math.max(0, (previous.find(record => record.date === date)?.count ?? 0) + change);
+  if (count > MAX_DAILY_COUNT) throw new Error('오늘 기록할 수 있는 최대 횟수에 도달했어요.');
+  const next = previous.filter(record => record.date !== date);
+  if (count > 0) next.push({ date, count });
+  persist({ ...data, records: { ...data.records, [id]: next } });
+  return count;
 }
 
-export async function updateChallengeReminder(id: number, time: string, message: string) {
-  editChallengeReminder(id, { time, message: message.trim() });
-}
-export async function setReminderEnabled(id: number, enabled: boolean) {
-  editChallengeReminder(id, { enabled });
-}
-
-export async function deleteChallengeReminder(id: number) {
-  editChallengeReminder(id);
-}
-
-export async function listRecords(challengeId: number): Promise<DayRecord[]> {
-  return [...(store().records[challengeId] || [])].sort((a, b) => a.date.localeCompare(b.date));
-}
-
-export async function saveRecord(challengeId: number, date: string, outcome: DayRecord['outcome'] | null) {
+export async function setHabitArchived(id: number, archived: boolean) {
   const data = store();
-  const challenge = data.challenges.find(item => item.id === challengeId);
-  if (!challenge || !canEditChallengeDate(challenge, date)) throw new Error('이 날짜의 기록은 변경할 수 없어요.');
-  const updated = applyRecordOutcome(data.records[challengeId] ?? [], date, outcome);
-  persist({ ...data, records: { ...data.records, [challengeId]: updated } });
+  const habit = data.challenges.find(item => item.id === id);
+  if (!habit) throw new Error('습관을 찾지 못했어요.');
+  const archivePeriods = nextArchivePeriods(habit, archived, localDateKey());
+  if (archivePeriods !== habit.archivePeriods) persist({ ...data, challenges: data.challenges.map(item => item.id === id ? { ...item, archivePeriods } : item) });
+  return archivePeriods;
 }
 
-export async function setTarget(challengeId: number, target: 60 | 90) {
-  updateChallenge(challengeId, { targetDays: target, status: 'active' });
-}
-
-export async function deleteChallenge(challengeId: number) {
+export async function setHabitColor(id: number, color: HabitColor) {
   const data = store();
-  const records = { ...data.records };
-  delete records[challengeId];
-  persist({ ...data, records, challenges: data.challenges.filter(item => item.id !== challengeId),
-    reminders: data.reminders.filter(item => item.challengeId !== challengeId) });
+  persist({ ...data, challenges: data.challenges.map(item => item.id === id ? { ...item, color } : item) });
 }
 
-export async function seedDemoData(today: string) {
-  const current = store();
-  const data = { ...current, challenges: [...current.challenges], records: { ...current.records }, settings: { ...current.settings } };
-  const ids = new Set(data.challenges.map(item => item.id));
-  const titles = new Set(data.challenges.map(item => item.title));
-  for (const { key, title, startDate, targetDays, status, records } of demoChallenges(today)) {
-    if (ids.has(Number(data.settings[key]))) continue;
-    const id = data.nextChallengeId++;
-    data.challenges.push({
-      id, title: uniqueDemoTitle(title, titles), category: '테스트', startDate, targetDays, status,
-      reminderEnabled: false, reminderTime: '20:00',
-    });
-    data.records[id] = records;
-    data.settings[key] = String(id);
-  }
-  persist(data);
+function summaryFor(reminders: { time: string; enabled: boolean }[]) {
+  const first = reminders.reduce<string | undefined>((earliest, row) =>
+    row.enabled && (!earliest || row.time < earliest) ? row.time : earliest, undefined);
+  return { reminderEnabled: Boolean(first), reminderTime: first ?? '20:00' };
 }
-
-function updateChallenge(id: number, patch: Partial<Challenge>) {
-  const data = store();
-  if (!data.challenges.some(item => item.id === id)) return;
-  persist({ ...data, challenges: data.challenges.map(item => item.id === id ? { ...item, ...patch } : item) });
+function persistReminders(data: WebStore, id: number, reminders: ChallengeReminder[]) {
+  const summary = summaryFor(reminders.filter(row => row.challengeId === id));
+  persist({ ...data, reminders, challenges: data.challenges.map(item => item.id === id ? { ...item, ...summary } : item) });
 }
-
-function editChallengeReminder(id: number, patch?: Partial<ChallengeReminder>) {
+function editReminder(id: number, patch?: Partial<ChallengeReminder>) {
   const data = store();
   const reminder = data.reminders.find(item => item.id === id);
   if (!reminder) return;
-  const reminders = patch ? data.reminders.map(item => item.id === id ? { ...item, ...patch } : item)
-    : data.reminders.filter(item => item.id !== id);
-  persistReminders(data, reminder.challengeId, reminders);
+  const next = patch ? data.reminders.map(item => item.id === id ? { ...item, ...patch } : item) : data.reminders.filter(item => item.id !== id);
+  persistReminders(data, reminder.challengeId, next);
+}
+export async function listChallengeReminders(challengeId: number) {
+  return store().reminders.filter(row => row.challengeId === challengeId).sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+}
+export async function addChallengeReminder(challengeId: number, time: string, message: string) {
+  const data = store();
+  if (!data.challenges.some(habit => habit.id === challengeId)) throw new Error('습관을 찾지 못했어요.');
+  const next = { id: data.nextReminderId, challengeId, time, message: message.trim(), enabled: true };
+  persistReminders({ ...data, nextReminderId: data.nextReminderId + 1 }, challengeId, [...data.reminders, next]);
+}
+export async function updateChallengeReminder(id: number, time: string, message: string) { editReminder(id, { time, message: message.trim() }); }
+export async function deleteChallengeReminder(id: number) { editReminder(id); }
+export async function setReminderEnabled(id: number, enabled: boolean) { editReminder(id, { enabled }); }
+
+export async function deleteHabit(id: number) {
+  const data = store();
+  const records = { ...data.records };
+  delete records[id];
+  persist({ ...data, records, challenges: data.challenges.filter(item => item.id !== id), reminders: data.reminders.filter(item => item.challengeId !== id) });
 }
 
-function persistReminders(data: WebStore, challengeId: number, reminders: ChallengeReminder[]) {
-  persist({ ...data, reminders, challenges: data.challenges.map(item => item.id === challengeId ? withReminderSummary(item, reminders) : item) });
-}
-
-function withReminderSummary(challenge: Challenge, reminders: ChallengeReminder[]) {
-  return { ...challenge, ...reminderSummary(reminders.filter(row => row?.challengeId === challenge.id)) };
-}
-
-function reminderSummary(reminders: { time: string; enabled: boolean }[]) {
-  const first = reminders.reduce<string | undefined>((earliest, row) =>
-    row.enabled && typeof row.time === 'string' && (!earliest || row.time < earliest) ? row.time : earliest, undefined);
-  return { reminderEnabled: Boolean(first), reminderTime: first ?? '20:00' };
+export async function seedDemoData(today: string) {
+  let data = store();
+  const existing = new Set(data.challenges.map(item => item.id));
+  const titles = new Set(data.challenges.map(item => item.title));
+  for (const { key, ...sample } of demoHabits(today)) {
+    if (existing.has(Number(data.settings[key]))) continue;
+    const id = data.nextChallengeId;
+    data = insertHabit(data, { ...sample, title: uniqueDemoTitle(sample.title, titles) });
+    data = { ...data, settings: { ...data.settings, [key]: String(id) } };
+  }
+  persist(data);
 }

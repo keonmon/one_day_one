@@ -43,33 +43,6 @@ export function ActionPressable({ style, onPressIn, onPressOut, disabled, childr
   );
 }
 
-export function AddChallengeButton({ c, onPress, selected, label }: { c: Palette; onPress: () => void; selected?: boolean; label?: string }) {
-  const outline = { backgroundColor: selected ? c.accent : c.surface, borderColor: c.accent };
-  const plus = <Icon name="plus" size={22} color={selected ? c.onAccent : c.accent} />;
-  return (
-    <ActionPressable accessibilityRole="button" accessibilityLabel="새 챌린지 추가" aria-selected={selected}
-      onPress={onPress} style={label ? styles.labeledAdd : [styles.addButton, outline]}>
-      {label ? <>
-        <View style={[styles.addButton, outline]}>{plus}</View>
-        <Text style={[styles.buttonText, { color: c.accent }]}>{label}</Text>
-      </> : plus}
-    </ActionPressable>
-  );
-}
-
-export function ChallengeStar({ c, primary, onSelect }: { c: Palette; primary: boolean; onSelect?: () => void }) {
-  const icon = <Icon name={primary ? 'star-filled' : 'star'} color={primary ? c.primaryStar : c.muted} size={21} />;
-  return onSelect && !primary ? (
-    <ActionPressable accessibilityRole="button" accessibilityLabel="대표 챌린지로 설정" onPress={onSelect} style={styles.challengeStar}>
-      {icon}
-    </ActionPressable>
-  ) : (
-    <View accessible={primary} accessibilityLabel={primary ? '대표 챌린지' : undefined} style={styles.challengeStar}>
-      {icon}
-    </View>
-  );
-}
-
 export function Button({ c, label, onPress, tone = 'quiet', disabled, style, accessibilityLabel, icon, iconSize, onLongPress, selected, pressed }: {
   c: Palette; label: string; onPress: () => void; tone?: 'primary' | 'quiet' | 'outline' | 'danger';
   disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
@@ -162,11 +135,7 @@ export const styles = StyleSheet.create({
   button: { minHeight: 48, minWidth: 48, borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
   trailingButton: { justifyContent: 'space-between', gap: 8 },
   iconButton: { width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0 },
-  challengeStar: { width: 48, height: 48, marginHorizontal: -9, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   pressGlow: { ...StyleSheet.absoluteFill, backgroundColor: '#fff8ef', zIndex: 1 },
-  addButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderStyle: 'dashed',
-    alignItems: 'center', justifyContent: 'center' },
-  labeledAdd: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingRight: 8 },
   buttonText: { fontSize: 13, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.9 },
   section: { fontSize: 16, fontWeight: '800' },

@@ -2,16 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getLastChallengeExport, getLastChallengeImport, importChallenge, listChallengeReminders, listRecords, setLastChallengeExport } from '../data/database';
-import { localDateKey, type Challenge } from '../domain/challenge';
-import { readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferChallenge } from '../domain/challengeTransfer';
+import { localDateKey, type Habit } from '../domain/challenge';
+import { readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferHabit } from '../domain/challengeTransfer';
 import { openGoogleDrive, pickChallengeFile, saveChallengeFile, type TransferLocation } from '../services/challengeTransferFiles';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 type Mode = 'export' | 'import';
-type ImportRow = { challenge: TransferChallenge; selected: boolean; title: string };
+type ImportRow = { challenge: TransferHabit; selected: boolean; title: string };
 type ImportResult = { title: string; status: 'added' | 'skipped' | 'failed'; note?: string };
 
-export function ChallengeTransfer({ c, items, onImported }: { c: Palette; items: Challenge[]; onImported: () => Promise<void> }) {
+export function ChallengeTransfer({ c, items, onImported }: { c: Palette; items: Habit[]; onImported: () => Promise<void> }) {
   const [mode, setMode] = useState<Mode>();
   const [exportedOn, setExportedOn] = useState<string>();
   const [importedOn, setImportedOn] = useState<string>();
@@ -43,7 +43,7 @@ export function ChallengeTransfer({ c, items, onImported }: { c: Palette; items:
 }
 
 function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
-  c: Palette; mode: Mode; items: Challenge[]; onClose: () => void;
+  c: Palette; mode: Mode; items: Habit[]; onClose: () => void;
   onExported: (date: string) => void; onImported: (date: string) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<number[]>([]);
@@ -55,7 +55,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
   const [drivePending, setDrivePending] = useState(false);
   const locked = useRef(false);
   const exporting = mode === 'export';
-  const heading = exporting ? '챌린지 내보내기' : '챌린지 가져오기';
+  const heading = exporting ? '습관 내보내기' : '습관 가져오기';
   const usedTitles = new Set(items.map(item => transferTitleKey(item.title)));
   const conflicts = rows.map(row => {
     const title = transferTitleKey(row.title);
@@ -92,10 +92,10 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
       const fileName = `one-day-one-${localDateKey()}-${Date.now().toString(36)}.json`;
       const getText = async () => {
         const data = await Promise.all(items.filter(item => selected.includes(item.id)).map(async item => {
-          const { id, title, category, startDate, targetDays, status, plan } = item;
+          const { id, title, category, startDate, color, archivePeriods } = item;
           const [records, reminders] = await Promise.all([listRecords(id), listChallengeReminders(id)]);
           return {
-            title, category, startDate, targetDays, status, plan, records,
+            title, category, startDate, color, archivePeriods, records,
             reminders: reminders.map(({ time, message, enabled }) => ({ time, message, enabled })),
           };
         }));
@@ -108,7 +108,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
       }
       const saved = await saveChallengeFile(fileName, destination, getText);
       if (!saved) { setNotice('내보내기를 취소했어요.'); return; }
-      await recordSuccessfulExport(`챌린지 ${selected.length}개를 ‘${TRANSFER_FOLDER}’ 폴더에 저장했어요.`);
+      await recordSuccessfulExport(`습관 ${selected.length}개를 ‘${TRANSFER_FOLDER}’ 폴더에 저장했어요.`);
       return;
     }
     const text = await pickChallengeFile(destination);
@@ -157,8 +157,8 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {exporting && <>
-              <Text style={[styles.bodyText, { color: c.muted }]}>고른 챌린지의 기록, 실행 계획, 알림 설정을 JSON 파일 하나에 담아요.</Text>
-              <Text style={[styles.caption, { color: c.muted }]}>선택한 챌린지 {selected.length}개</Text>
+              <Text style={[styles.bodyText, { color: c.muted }]}>고른 습관의 기록, 색상, 보관 이력, 알림 설정을 JSON 파일 하나에 담아요.</Text>
+              <Text style={[styles.caption, { color: c.muted }]}>선택한 습관 {selected.length}개</Text>
               {items.map(item => {
                 const checked = selected.includes(item.id);
                 return <ActionPressable key={item.id} accessibilityRole="checkbox" accessibilityLabel={item.title}
@@ -172,7 +172,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
                 </ActionPressable>;
               })}
             </>}
-            {!exporting && !rows.length && <Text style={[styles.bodyText, { color: c.muted }]}>ONE DAY ONE에서 내보낸 파일을 골라 주세요. 가져오기 전에 기록 수와 챌린지 이름을 확인할 수 있어요.</Text>}
+            {!exporting && !rows.length && <Text style={[styles.bodyText, { color: c.muted }]}>ONE DAY ONE에서 내보낸 파일을 골라 주세요. 가져오기 전에 기록 수와 습관 이름을 확인할 수 있어요.</Text>}
             {!exporting && !rows.length && <>
               <Button c={c} label="기기에서 파일 선택" disabled={busy} onPress={() => void run(() => openPicker('device'))} />
               {Platform.OS === 'web' ? <Panel c={c}>
@@ -227,21 +227,21 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
               </View>
             </Panel>}
             {!exporting && rows.length > 0 && !results && <>
-              <Text style={[styles.bodyText, { color: c.muted }]}>선택한 항목은 새 챌린지로 추가해요. 기존 챌린지는 그대로 남아요. 같은 이름은 바꿔 추가하거나 건너뛸 수 있어요.</Text>
+              <Text style={[styles.bodyText, { color: c.muted }]}>선택한 항목은 새 습관로 추가해요. 기존 습관는 그대로 남아요. 같은 이름은 바꿔 추가하거나 건너뛸 수 있어요.</Text>
               {rows.map(({ challenge, title, selected: checked }, i) => <Panel c={c} key={i}>
-                <Button c={c} label={challenge.title} accessibilityLabel={`${i + 1}번째 챌린지 ${challenge.title}`}
+                <Button c={c} label={challenge.title} accessibilityLabel={`${i + 1}번째 습관 ${challenge.title}`}
                   pressed={checked} tone={checked ? 'primary' : 'quiet'} disabled={busy}
                   onPress={() => updateRow(i, { selected: !checked })} />
                 <Text style={[styles.caption, { color: c.muted }]}>일일 기록 {challenge.records.length}개 · 시작일 {challenge.startDate}</Text>
                 {checked && <>
                   <Text style={[styles.caption, { color: c.ink }]}>추가할 이름</Text>
-                  <TextInput accessibilityLabel={`${i + 1}번째 챌린지 추가할 이름`} maxLength={60} value={title}
+                  <TextInput accessibilityLabel={`${i + 1}번째 습관 추가할 이름`} maxLength={60} value={title}
                     editable={!busy} onChangeText={value => updateRow(i, { title: value })}
                     style={[styles.input, { color: c.ink, backgroundColor: c.bg, borderColor: c.line }]} />
                   {conflicts[i] && <Text style={[styles.caption, { color: c.danger }]}>같은 이름이에요. 이름을 바꾸지 않으면 건너뛰어요.</Text>}
                 </>}
               </Panel>)}
-              <Button c={c} label="선택한 챌린지 가져오기" tone="primary"
+              <Button c={c} label="선택한 습관 가져오기" tone="primary"
                 disabled={busy || !rows.some(row => row.selected) || rows.some(row => row.selected && !validTransferTitle(row.title))}
                 onPress={() => void run(saveSelection)} />
               <Button c={c} label="다른 파일 선택" disabled={busy} onPress={() => { setRows([]); setNotice(''); }} />

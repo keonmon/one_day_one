@@ -1,8 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
 import { Linking, Platform } from 'react-native';
-import { listChallengeReminders, listChallenges } from '../data/database';
-import { addDays, challengeGoalDate, localDateKey } from '../domain/challenge';
+import { listChallengeReminders, listHabits } from '../data/database';
+import { addDays, isArchived, isPausedOn, localDateKey } from '../domain/challenge';
 import type { ReminderPermission } from './reminderPermission';
 import type { ReminderScheduleFailure } from './reminderSchedule';
 export { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
@@ -19,7 +19,7 @@ function usesCustomChannel() {
 async function ensureChannel() {
  if (!usesCustomChannel()) return undefined;
  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-   name: '챌린지 알림', importance: Notifications.AndroidImportance.DEFAULT,
+   name: '습관 알림', importance: Notifications.AndroidImportance.DEFAULT,
  });
  return CHANNEL_ID;
 }
@@ -64,8 +64,8 @@ export function reconcileReminderSchedule() {
 }
 
 async function syncReminderSchedule(): Promise<ReminderScheduleFailure[]> {
- const [challenges, scheduled] = await Promise.all([listChallenges(), Notifications.getAllScheduledNotificationsAsync()]);
- const titles = new Set(challenges.map(challenge => `${challenge.title} 챌린지`));
+ const [habits, scheduled] = await Promise.all([listHabits(), Notifications.getAllScheduledNotificationsAsync()]);
+ const titles = new Set(habits.flatMap(habit => [`${habit.title} 습관`, `${habit.title} 챌린지`]));
  const managed = scheduled.filter(item => item.identifier.startsWith(REMINDER_PREFIX)
    || typeof item.content.data?.challengeId === 'number'
    || typeof item.content.data?.reminderId === 'number'
@@ -73,15 +73,16 @@ async function syncReminderSchedule(): Promise<ReminderScheduleFailure[]> {
  const remainingSlots = Math.max(0, (Platform.OS === 'ios' ? 60 : 400) - (scheduled.length - managed.length));
  const now = new Date();
  const today = localDateKey(now);
- const candidates = await Promise.all(challenges.map(async challenge => {
-   const end = challengeGoalDate(challenge);
-   if (challenge.status !== 'active' || end < today) return [];
-   const reminders = await listChallengeReminders(challenge.id);
-   const firstDay = challenge.startDate > today ? challenge.startDate : today;
+ const end = addDays(today, 89);
+ const candidates = await Promise.all(habits.map(async habit => {
+   if (isArchived(habit) || habit.startDate > end) return [];
+   const reminders = await listChallengeReminders(habit.id);
+   const firstDay = habit.startDate > today ? habit.startDate : today;
    return reminders.filter(row => row.enabled).flatMap(row => {
      const slots: (ReminderScheduleFailure & { identifier: string; timestamp: number; content: Notifications.NotificationContentInput })[] = [];
      const [hour, minute] = row.time.split(':').map(Number);
      for (let day = firstDay; day <= end; day = addDays(day, 1)) {
+       if (isPausedOn(habit, day)) continue;
        const [year, month, date] = day.split('-').map(Number);
        const timestamp = new Date(year, month - 1, date, hour, minute).getTime();
        if (timestamp > now.getTime()) {
@@ -91,7 +92,7 @@ async function syncReminderSchedule(): Promise<ReminderScheduleFailure[]> {
            date: day,
            time: row.time,
            reminderId: row.id,
-           content: { title: `${challenge.title} 챌린지`, body: row.message, data: { challengeId: challenge.id, reminderId: row.id } },
+           content: { title: `${habit.title} 습관`, body: row.message, data: { challengeId: habit.id, reminderId: row.id } },
          });
        }
      }

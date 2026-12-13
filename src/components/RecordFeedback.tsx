@@ -1,204 +1,60 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import type { DayRecord } from '../domain/challenge';
 import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics';
 import { Icon } from './Icon';
 import { CONFETTI_BURST_TIMES_MS, RecordConfetti } from './RecordConfetti';
-import { ActionPressable, styles, type Palette } from './ui';
 
-type Outcome = DayRecord['outcome'];
-type FeedbackArea = { width: number; height: number };
-
-export type SavedRecordFeedback = {
-  key: number;
-  challengeId: number;
-  date: string;
-  outcome: Outcome;
-  isToday: boolean;
-  successfulDays: number;
-  pledge?: string;
-};
-
-const useNativeDriver = Platform.OS !== 'web';
-const feedbackDuration = 3100;
-const firstHeartStart = 0.035;
-const confettiHaptics = CONFETTI_BURST_TIMES_MS.map(at => ({ at, strength: 0.72, duration: 36 }));
-const heartRiseMs = Math.round(firstHeartStart * feedbackDuration);
-const heartHaptics = [
-  { at: heartRiseMs, strength: 0.78, duration: 42 },
-  { at: heartRiseMs + 73, strength: 0.68, duration: 34 },
-  { at: heartRiseMs + 129, strength: 0.58, duration: 27 },
-];
-const prism = require('../../assets/ui-effects/record-prism.png');
-const heartColors = ['#ed769f', '#e35c91', '#f19bb2', '#b36ab5', '#ffabc0'];
+export type SavedRecordFeedback = { key: number; habitId: number; date: string };
+const duration = 2700;
 const focusFade = 'linear-gradient(180deg, transparent, #000 25%, #000 75%, transparent)';
 const webFocus: ViewStyle & { backdropFilter: string; WebkitBackdropFilter: string; maskImage: string; WebkitMaskImage: string } = {
   backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', maskImage: focusFade, WebkitMaskImage: focusFade,
 };
-const hearts = Array.from({ length: 18 }, (_, index) => ({
-  start: firstHeartStart + (index % 10) * 0.036,
-  end: 0.79 + (index % 8) * 0.029,
-  left: `${12 + (index * 17) % 76}%` as const,
-  drift: (index * 191 % 65) - 32,
-  rise: 0.58 + (index * 13 % 36) / 100,
-  size: 13 + (index * 7) % 16,
-  color: heartColors[index % heartColors.length],
-}));
-
-export function RecordCompletion({ c, outcome, feedbackKey, reduceMotion, onEdit }: {
-  c: Palette; outcome: Outcome; feedbackKey?: number; reduceMotion: boolean; onEdit: () => void;
-}) {
-  const animate = feedbackKey !== undefined && !reduceMotion;
-  const progress = useRef(new Animated.Value(animate ? 0 : 1)).current;
-  useEffect(() => {
-    progress.setValue(animate ? 0 : 1);
-    if (!animate) return;
-    const lightTravel = Animated.timing(progress, { toValue: 1, duration: feedbackDuration, easing: Easing.linear, useNativeDriver });
-    lightTravel.start();
-    return () => lightTravel.stop();
-  }, [animate, feedbackKey, progress]);
-
-  const success = outcome === 'success';
-  return (
-    <View style={[s.completion, { backgroundColor: c.surface, borderColor: c.line }]}>
-      {animate && <Animated.View testID="record-completion-glow" pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, {
-        opacity: progress.interpolate({ inputRange: [0, 0.12, 0.48, 0.8, 1], outputRange: [0, 0.36, 0.32, 0.22, 0] }),
-      }]}>
-        <Animated.Image source={prism} resizeMode="stretch" style={[s.lightImage, {
-          transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-22, 22] }) }, { scale: 1.32 }],
-        }]} />
-      </Animated.View>}
-      <View style={s.completionContent}>
-        <Animated.View style={[s.completionStatus, {
-          opacity: progress.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0.68, 1, 1] }),
-          transform: [{ translateY: progress.interpolate({ inputRange: [0, 0.15, 1], outputRange: [4, 0, 0] }) }],
-        }]}>
-          <Icon name={success ? 'check' : 'heart'} size={14} color={success ? c.success : c.danger} />
-          <Text style={[styles.caption, s.completionLabel, { color: c.ink }]}>오늘 기록 완료</Text>
-        </Animated.View>
-        <ActionPressable accessibilityRole="button" accessibilityLabel="오늘 기록 수정"
-          onPress={onEdit} style={[s.edit, { borderColor: c.line }]}>
-          <Icon name="edit" size={15} color={c.accent} />
-          <Text style={[s.editLabel, { color: c.accent }]}>수정</Text>
-        </ActionPressable>
-      </View>
-    </View>
-  );
-}
-
-function FloatingHearts({ progress, area }: { progress: Animated.Value; area: FeedbackArea }) {
-  return (
-    <View testID="record-encouragement" aria-hidden style={StyleSheet.absoluteFill}>
-      {hearts.map((heart, index) => {
-        const { start, end } = heart;
-        const middle = start + (end - start) * 0.55;
-        return (
-          <Animated.View key={index} style={[s.particle, { left: heart.left,
-            opacity: progress.interpolate({ inputRange: [0, start, start + 0.09, end - 0.15, end, 1],
-              outputRange: [0, 0, 0.88, 0.77, 0, 0] }),
-            transform: [
-              { translateY: progress.interpolate({ inputRange: [0, start, middle, end, 1],
-                outputRange: [12, 12, -area.height * heart.rise * 0.52, -area.height * heart.rise, -area.height * heart.rise] }) },
-              { translateX: progress.interpolate({ inputRange: [0, start, middle, end, 1],
-                outputRange: [0, 0, heart.drift, -heart.drift * 0.6, -heart.drift * 0.6] }) },
-              { rotate: progress.interpolate({ inputRange: [0, middle, 1], outputRange: ['-12deg', '10deg', '-8deg'] }) },
-              { scale: progress.interpolate({ inputRange: [0, start, middle, end, 1], outputRange: [0.65, 0.65, 1.08, 1.15, 1.15] }) },
-            ],
-          }]}>
-            <Icon name="heart" color={heart.color} size={heart.size} />
-          </Animated.View>
-        );
-      })}
-    </View>
-  );
-}
 
 export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
   feedback: SavedRecordFeedback; reduceMotion: boolean; onFinish: (key: number) => void;
 }) {
   const progress = useRef(new Animated.Value(reduceMotion ? 0.5 : 0)).current;
-  const [area, setArea] = useState<FeedbackArea | null>(null);
-  const success = feedback.outcome === 'success';
-  const hasParticleArea = Boolean(area?.width && area.height);
+  const [area, setArea] = useState<{ width: number; height: number }>();
+  const hasArea = Boolean(area?.width && area.height);
 
   useEffect(() => {
     progress.setValue(reduceMotion ? 0.5 : 0);
-    const show = reduceMotion || !hasParticleArea ? undefined : Animated.timing(progress, {
-      toValue: 1, duration: feedbackDuration, easing: Easing.linear, useNativeDriver,
-    });
-    show?.start();
-    const haptics = show && Platform.OS !== 'web' ? (success ? confettiHaptics : heartHaptics) : [];
-    if (haptics.length && AppState.currentState === 'active') prepareRecordHaptics();
-    const hapticTimers = haptics.map(({ at, strength, duration }) =>
-      setTimeout(() => {
-        if (AppState.currentState === 'active') void playRecordPulse(strength, duration);
-      }, at),
-    );
-    const timer = setTimeout(() => onFinish(feedback.key), feedbackDuration);
-    return () => {
-      clearTimeout(timer);
-      hapticTimers.forEach(clearTimeout);
-      show?.stop();
-    };
-  }, [feedback.key, hasParticleArea, onFinish, progress, reduceMotion, success]);
+    const animation = !reduceMotion && hasArea ? Animated.timing(progress, {
+      toValue: 1, duration, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web',
+    }) : undefined;
+    animation?.start();
+    const burstTimes = animation && Platform.OS !== 'web' ? CONFETTI_BURST_TIMES_MS : [];
+    if (burstTimes.length && AppState.currentState === 'active') prepareRecordHaptics();
+    const haptics = burstTimes.map(at => setTimeout(() => {
+      if (AppState.currentState === 'active') void playRecordPulse(0.72, 36);
+    }, at));
+    const hide = setTimeout(() => onFinish(feedback.key), duration);
+    return () => { clearTimeout(hide); haptics.forEach(clearTimeout); animation?.stop(); };
+  }, [feedback.key, hasArea, onFinish, progress, reduceMotion]);
 
-  const headline = success
-    ? feedback.isToday ? '오늘도 해냈어요.' : '해낸 하루를 기록했어요.'
-    : feedback.isToday ? '오늘을 기록했어요.' : '어려웠던 하루도 남겼어요.';
-  const message = success
-    ? `지금까지 해낸 날이 ${feedback.successfulDays}일이에요.`
-    : feedback.isToday ? '내일도 여기서 이어갈 수 있어요.' : '하루를 남긴 것도 한 걸음이에요.';
-  const focusOpacity = progress.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0] });
-
-  return (
-    <View pointerEvents="none" style={s.feedbackLayer} onLayout={event => {
-      const { width, height } = event.nativeEvent.layout;
-      setArea(current => current?.width === width && current.height === height ? current : { width, height });
-    }}>
-      <Animated.View testID="record-feedback-backdrop" aria-hidden style={[
-        s.focusBackdrop, Platform.OS === 'web' && webFocus, { opacity: focusOpacity },
-      ]} />
-      {!reduceMotion && area && (success
-        ? <RecordConfetti progress={progress} area={area} durationMs={feedbackDuration} />
-        : <FloatingHearts progress={progress} area={area} />)}
-      <View style={s.bannerPosition}>
-        <Animated.View testID="record-feedback-message" style={[s.feedbackCard, success ? s.successCard : s.encouragementCard, {
-          opacity: focusOpacity,
-          transform: [{ translateY: progress.interpolate({ inputRange: [0, 0.08, 0.9, 1], outputRange: [10, 0, 0, -8] }) }],
-        }]}>
-          <View style={s.feedbackBadge}>
-            <Icon name={success ? 'check' : 'heart'} color="#fff8ff" size={23} />
-          </View>
-          <View style={s.feedbackCopy}>
-            <Text accessibilityLiveRegion="polite" style={s.feedbackTitle}>{headline}</Text>
-            <Text style={s.feedbackBody}>{message}</Text>
-            {!!feedback.pledge && <Text numberOfLines={2} style={s.feedbackBody}>{feedback.pledge}</Text>}
-          </View>
-        </Animated.View>
-      </View>
+  const opacity = progress.interpolate({ inputRange: [0, 0.06, 0.9, 1], outputRange: [0, 1, 1, 0] });
+  return <View pointerEvents="none" style={s.layer} onLayout={event => {
+    const { width, height } = event.nativeEvent.layout;
+    setArea(current => current?.width === width && current.height === height ? current : { width, height });
+  }}>
+    <Animated.View aria-hidden style={[s.backdrop, Platform.OS === 'web' && webFocus, { opacity }]} />
+    {!reduceMotion && area && <RecordConfetti progress={progress} area={area} durationMs={duration} />}
+    <View style={s.position}>
+      <Animated.View style={[s.card, { opacity }]}>
+        <Icon name="check" color="#fff8ff" size={22} />
+        <Text accessibilityLiveRegion="polite" style={s.title}>오늘의 첫 실천을 기록했어요.</Text>
+      </Animated.View>
     </View>
-  );
+  </View>;
 }
 
 const s = StyleSheet.create({
-  completion: { maxWidth: '66%', padding: 1, borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
-  completionContent: { flexDirection: 'row', alignItems: 'center' },
-  completionStatus: { flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 6, gap: 4 },
-  completionLabel: { flexShrink: 1, fontWeight: '800' },
-  edit: { width: 48, minHeight: 48, borderLeftWidth: 1, borderRadius: 13, alignItems: 'center', justifyContent: 'center', gap: 1 },
-  editLabel: { fontSize: 10, lineHeight: 13, fontWeight: '700' },
-  lightImage: { width: '100%', height: '100%' },
-  feedbackLayer: { ...StyleSheet.absoluteFill, zIndex: 5, overflow: 'hidden' },
-  focusBackdrop: { position: 'absolute', top: '28%', bottom: '22%', left: 0, right: 0,
+  layer: { ...StyleSheet.absoluteFill, zIndex: 5, overflow: 'hidden' },
+  backdrop: { position: 'absolute', top: '28%', bottom: '22%', left: 0, right: 0,
     backgroundImage: 'linear-gradient(180deg, transparent, #2a17285e 29%, #2a17285e 71%, transparent)' },
-  particle: { position: 'absolute', bottom: 0 },
-  bannerPosition: { position: 'absolute', top: '43%', left: 16, right: 16, alignItems: 'center' },
-  feedbackCard: { width: '100%', maxWidth: 360, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12,
-    borderRadius: 18, borderWidth: 1, borderColor: '#ffffff70', boxShadow: '0 10px 28px rgba(35, 15, 34, 0.48)', elevation: 6 },
-  successCard: { backgroundColor: '#563167', backgroundImage: 'linear-gradient(135deg, #6f4084, #472852)' },
-  encouragementCard: { backgroundColor: '#754557', backgroundImage: 'linear-gradient(135deg, #934f67, #643649)' },
-  feedbackBadge: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#ffffff35', alignItems: 'center', justifyContent: 'center' },
-  feedbackCopy: { flex: 1, minWidth: 0, gap: 3 },
-  feedbackTitle: { color: '#fffaff', fontSize: 16, fontWeight: '800' },
-  feedbackBody: { color: '#fff1f7', fontSize: 12, lineHeight: 17 },
+  position: { position: 'absolute', top: '43%', left: 16, right: 16, alignItems: 'center' },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderRadius: 18,
+    borderWidth: 1, borderColor: '#ffffff70', backgroundColor: '#563167', elevation: 6 },
+  title: { color: '#fffaff', fontSize: 15, fontWeight: '800' },
 });

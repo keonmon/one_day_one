@@ -1,56 +1,24 @@
-import type { ChallengePlan } from '../domain/challenge';
-import { PLAN_ACTIONS, PLAN_REASONS, PLAN_SITUATIONS, planResponse } from './challengePlans';
-
-export type OnboardingGoal = {
-  category: '금연' | '금주' | '카페인 프리' | '나만의 챌린지';
-  title?: string;
+export const ONBOARDING_INTRO = {
+  title: '작은 습관부터\n오늘 한 번',
+  description: '원하는 습관을 만들고, 실천할 때마다 해냈어요를 눌러 보세요. 매일의 기록이 홈에서 한 칸씩 쌓여요.',
 };
 
-export type OnboardingPlan = ChallengePlan & { goal: OnboardingGoal };
-
-export function onboardingTitle(plan: OnboardingPlan) {
-  return plan.goal.title ?? plan.goal.category;
-}
-
-const ONBOARDING_GOALS: readonly (OnboardingGoal & { label: string })[] = [
-  { label: '담배 없는 하루를 보내고 싶어요', category: '금연', title: '금연' },
-  { label: '술 없는 하루를 보내고 싶어요', category: '금주', title: '금주' },
-  { label: '카페인 없는 하루를 보내고 싶어요', category: '카페인 프리', title: '카페인 프리' },
-  { label: '내가 정한 습관을 바꾸고 싶어요', category: '나만의 챌린지' },
-];
-
-export const ONBOARDING_QUESTIONS = [
-  {
-    title: '오늘, 무엇 하나를\n바꾸고 싶어요?',
-    description: '30일 챌린지도 오늘 하루에서 시작해요. 지금 가장 마음이 가는 목표를 골라보세요.',
-    options: ONBOARDING_GOALS.map(goal => goal.label),
-  },
-  {
-    title: '그 변화가 내게\n왜 중요할까요?',
-    description: '마음이 흔들리는 날에도 돌아올 수 있는 이유를 하나 골라보세요.',
-    options: PLAN_REASONS,
-  },
-  {
-    title: '어떤 순간에\n가장 흔들릴 것 같아요?',
-    description: '습관이 다시 올라오는 순간을 떠올리면 그때 해볼 행동을 미리 정할 수 있어요.',
-    options: PLAN_SITUATIONS.map(option => option.label),
-  },
-  {
-    title: '그 순간, 무엇을\n해볼 수 있을까요?',
-    description: '준비 없이도 바로 해볼 수 있는 작은 행동을 골라보세요.',
-    options: PLAN_ACTIONS.map(option => option.label),
-  },
+export const HABIT_CATEGORIES = [
+  { id: '독서', title: '책 읽기', smallStep: '책 한 페이지 읽기' },
+  { id: '걷기', title: '가볍게 걷기', smallStep: '집 앞을 5분만 걷기' },
+  { id: '스트레칭', title: '스트레칭', smallStep: '어깨와 목을 한 번씩 풀기' },
+  { id: '물 마시기', title: '물 마시기', smallStep: '물 한 잔 마시기' },
+  { id: '직접 입력', title: '', smallStep: '2분 안에 끝낼 수 있는 작은 행동부터 시작하기' },
 ] as const;
 
-export function needsOnboardingTitle(option: number) {
-  return ONBOARDING_GOALS[option]?.category === '나만의 챌린지';
-}
+export const HABIT_REASONS = [
+  { label: '몸과 마음을 돌보고 싶어요', tip: '지친 날에도 할 수 있을 만큼 작게 시작해 보세요.' },
+  { label: '하루에 규칙을 만들고 싶어요', tip: '이미 매일 하는 일 바로 뒤에 새 습관을 붙여 보세요.' },
+  { label: '좋아하는 일에 시간을 쓰고 싶어요', tip: '하루 중 편하게 비울 수 있는 짧은 시간을 골라 보세요.' },
+] as const;
 
-export function buildOnboardingPlan(answers: Record<number, number>, customTitle: string): OnboardingPlan | null {
-  const goal = ONBOARDING_GOALS[answers[0]];
-  const reason = ONBOARDING_QUESTIONS[1].options[answers[1]];
-  const response = planResponse(answers[2], answers[3]);
-  const title = needsOnboardingTitle(answers[0]) ? customTitle.trim() : goal?.title;
-  if (!goal || !reason || !response) return null;
-  return title ? { goal: { category: goal.category, title }, reason, response } : null;
-}
+export const HABIT_CUES = [
+  { label: '아침 준비를 마친 뒤', time: '08:00' },
+  { label: '점심을 먹은 뒤', time: '13:00' },
+  { label: '저녁에 여유가 생길 때', time: '20:00' },
+] as const;

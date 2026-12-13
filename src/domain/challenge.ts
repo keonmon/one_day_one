@@ -1,89 +1,129 @@
-export type ChallengePlan = { reason: string; response: string };
-export type Challenge = { id:number; title:string; category:string; startDate:string; targetDays:30|60|90; status:'active'|'completed'; reminderEnabled:boolean; reminderTime:string; plan?: ChallengePlan; importedOn?: string };
-export type DashboardPeriod = 7 | 30 | 'all';
-export type DayRecord = { date:string; outcome:'success'|'failure' };
+export const HABIT_COLORS = [
+  { id: 'leaf', label: '잎사귀', light: '#317553', dark: '#7ECBA2' },
+  { id: 'ocean', label: '바다', light: '#2665A0', dark: '#82B7F4' },
+  { id: 'lavender', label: '보라', light: '#7049A0', dark: '#C3A2EF' },
+  { id: 'berry', label: '베리', light: '#A34469', dark: '#EE9ABC' },
+  { id: 'amber', label: '호박', light: '#8F570E', dark: '#EDB46D' },
+] as const;
 
-export function applyRecordOutcome(records: DayRecord[], date: string, outcome: DayRecord['outcome'] | null): DayRecord[] {
-  const updated = records.filter(day => day.date !== date);
-  if (outcome !== null) updated.push({ date, outcome });
-  return updated.sort((a, b) => a.date.localeCompare(b.date));
+export type HabitColor = typeof HABIT_COLORS[number]['id'];
+export const DEFAULT_HABIT_COLOR: HabitColor = 'leaf';
+export const MAX_DAILY_COUNT = 1_000_000;
+export const MILESTONES = [30, 60, 90] as const;
+export type ArchivePeriod = { startDate: string; endDate?: string };
+export type Habit = {
+  id: number;
+  title: string;
+  category: string;
+  startDate: string;
+  color: HabitColor;
+  archivePeriods: ArchivePeriod[];
+  reminderEnabled: boolean;
+  reminderTime: string;
+  importedOn?: string;
+};
+export type DayRecord = { date: string; count: number };
+
+export function isHabitColor(value: unknown): value is HabitColor {
+  return HABIT_COLORS.some(color => color.id === value);
 }
-export type DayState = 'success'|'failure'|'unrecorded'|'pending'|'future';
-export const localDateKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+export function localDateKey(date = new Date()) {
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 export function isDateKey(input: unknown): input is string {
   if (typeof input !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(input)) return false;
   const date = new Date(input + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === input;
 }
-export function addDays(key:string,n:number){const [y,m,d]=key.split('-').map(Number);const date=new Date(y,m-1,d+n,12);return localDateKey(date)}
-export function dayNumber(start:string,key:string){const [y,m,d]=start.split('-').map(Number),[a,b,c]=key.split('-').map(Number);return Math.floor((Date.UTC(a,b-1,c)-Date.UTC(y,m-1,d))/86400000)+1}
-type ChallengeDates = Pick<Challenge, 'startDate' | 'targetDays'>;
 
-export function dayState(ch: Challenge, key: string, records: DayRecord[], today = localDateKey()): DayState {
-  if (key > today || !isDateKey(key) || key < ch.startDate || key > challengeGoalDate(ch)) return 'future';
-  return records.find(record => record.date === key)?.outcome ?? (key === today ? 'pending' : 'unrecorded');
-}
-
-export function challengeGoalDate(ch: ChallengeDates) {
-  return addDays(ch.startDate, ch.targetDays - 1);
-}
-export function nextChallengeTarget(targetDays: Challenge['targetDays']) {
-  return targetDays === 30 ? 60 : targetDays === 60 ? 90 : null;
+const DAY_MS = 86_400_000;
+const toTimestamp = (key: string) => Date.parse(`${key}T00:00:00Z`);
+export const addDays = (key: string, days: number) => new Date(toTimestamp(key) + days * DAY_MS).toISOString().slice(0, 10);
+export const dayNumber = (start: string, end: string) => (toTimestamp(end) - toTimestamp(start)) / DAY_MS + 1;
+export const mondayIndex = (date: string) => (new Date(toTimestamp(date)).getUTCDay() + 6) % 7;
+export function isArchived(habit: Habit) {
+  const last = habit.archivePeriods.at(-1);
+  return Boolean(last && !last.endDate);
 }
 
-export function upcomingChallengeGoal(ch: Challenge, today: string) {
-  const targetDays = nextChallengeTarget(ch.targetDays);
-  if (!targetDays) return null;
-  return {
-    targetDays,
-    goalDate: challengeGoalDate({ ...ch, targetDays }),
-    remainingDays: Math.max(0, targetDays - Math.max(ch.targetDays, dayNumber(ch.startDate, today) - 1)),
-  };
-}
-export function canRecordChallengeToday(ch: Challenge, today: string) {
-  const day = dayNumber(ch.startDate, today);
-  return day >= 1 && day <= ch.targetDays && (ch.status === 'active' || day === ch.targetDays);
-}
-export function challengeStats(ch: Challenge, records: DayRecord[], today = localDateKey(), periodStart = ch.startDate) {
-  const elapsed = Math.max(0, Math.min(dayNumber(ch.startDate, today), ch.targetDays));
-  const goalDate = challengeGoalDate(ch);
-  const outcomes = new Map(records.map(record => [record.date, record.outcome]));
-  const lastDay = outcomes.has(today) ? today : addDays(today, -1);
-  const countedThrough = lastDay < goalDate ? lastDay : goalDate;
-  const start = periodStart > ch.startDate ? periodStart : ch.startDate;
-  const denominator = Math.max(0, dayNumber(start, countedThrough));
-  let successful = 0;
-  let recorded = 0;
-  let streak = 0;
-  let bestStreak = 0;
-  for (let day = 0; day < denominator; day++) {
-    const outcome = outcomes.get(addDays(start, day));
-    if (outcome) recorded++;
-    if (outcome === 'success') {
-      successful++;
-      streak++;
-      bestStreak = Math.max(bestStreak, streak);
-    } else {
-      streak = 0;
-    }
+type HabitDates = Pick<Habit, 'startDate' | 'archivePeriods'>;
+
+export function isPausedOn(habit: HabitDates, date: string) {
+  const periods = habit.archivePeriods;
+  let left = 0;
+  let right = periods.length;
+  while (left < right) {
+    const middle = Math.floor((left + right) / 2);
+    if (periods[middle].startDate <= date) left = middle + 1;
+    else right = middle;
   }
-  const rate = denominator ? Math.round(successful / denominator * 100) : 0;
-  return { elapsed, denominator, successful, recorded, rate, streak, bestStreak, goalDate };
-}
-export function dashboardPeriodStart(today: string, period: DashboardPeriod) {
-  return period === 'all' ? undefined : addDays(today, 1 - period);
-}
-export function canEditDate(key: string, today = localDateKey()) {
-  return key <= today && key >= addDays(today, -4);
+  const period = periods[left - 1];
+  return Boolean(period && (!period.endDate || date < period.endDate));
 }
 
-export function canEditChallengeDate(challenge: ChallengeDates, date: string, today = localDateKey()) {
-  return isDateKey(date) && canEditDate(date, today) && date >= challenge.startDate && date <= challengeGoalDate(challenge);
+export function canRecordToday(habit: HabitDates, today: string) {
+  const last = habit.archivePeriods.at(-1);
+  return habit.startDate <= today && (!last || Boolean(last.endDate && last.endDate <= today));
 }
 
-export const NO_RECORDS_LABEL = '아직 기록 없음';
-export const SUCCESS_RATE_BASIS = '지난 미기록일도 성공률 집계에 포함돼요.';
+export function nextArchivePeriods(habit: HabitDates, archived: boolean, date: string) {
+  const periods = habit.archivePeriods;
+  const last = periods.at(-1);
+  if (archived) {
+    if (last && !last.endDate) return periods;
+    const earliest = last?.endDate ?? habit.startDate;
+    return [...periods, { startDate: date < earliest ? earliest : date }];
+  }
+  if (!last || last.endDate) return periods;
+  return [...periods.slice(0, -1), { ...last, endDate: date < last.startDate ? last.startDate : date }];
+}
 
-export function successRateBasis({ successful, denominator }: { successful: number; denominator: number }) {
-  return `성공 ${successful}일 / 집계 ${denominator}일`;
+export function legacyArchivePeriods(startDate: string, targetDays: unknown, status: unknown, today = localDateKey()): ArchivePeriod[] {
+  if (status !== 'completed') return [];
+  if (startDate >= today) return [{ startDate }];
+  const dayAfterGoal = addDays(startDate, targetDays === 60 || targetDays === 90 ? targetDays : 30);
+  return [{ startDate: dayAfterGoal < today ? dayAfterGoal : today }];
+}
+
+export function isRecordCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= MAX_DAILY_COUNT;
+}
+
+function activeDaysBetween(habit: HabitDates, records: DayRecord[], start: string, end: string) {
+  if (end < start) return 0;
+  let days = dayNumber(start, end);
+  for (const period of habit.archivePeriods) {
+    const from = period.startDate > start ? period.startDate : start;
+    const through = period.endDate && period.endDate <= end ? addDays(period.endDate, -1) : end;
+    if (from <= through) days -= dayNumber(from, through);
+  }
+  // Keep a recorded day when the user archives the habit after logging on that date.
+  return days + records.filter(record => record.date >= start && record.date <= end && isPausedOn(habit, record.date)).length;
+}
+
+export function habitStats(habit: HabitDates, records: DayRecord[], today: string, periodStart = habit.startDate) {
+  const start = periodStart > habit.startDate ? periodStart : habit.startDate;
+  const through = records.some(record => record.date === today) ? today : addDays(today, -1);
+  const days = activeDaysBetween(habit, records, start, through);
+  const entries = records.filter(record => record.date >= start && record.date <= through).sort((a, b) => a.date.localeCompare(b.date));
+  const resumes = new Set(habit.archivePeriods.flatMap(period => period.endDate ? [period.endDate] : []));
+  const lastResume = habit.archivePeriods.at(-1)?.endDate;
+  let last = '';
+  let runningStreak = 0;
+  let bestStreak = 0;
+  let times = 0;
+  for (const { date, count } of entries) {
+    times += count;
+    runningStreak = last && addDays(last, 1) === date && !resumes.has(date) ? runningStreak + 1 : 1;
+    bestStreak = Math.max(bestStreak, runningStreak);
+    last = date;
+  }
+  return {
+    days, practiced: entries.length, times, bestStreak,
+    rate: days ? Math.round(entries.length / days * 100) : null,
+    currentStreak: last === through && canRecordToday(habit, today) && (!lastResume || lastResume <= through) ? runningStreak : 0,
+    activeDays: activeDaysBetween(habit, records, habit.startDate, today),
+  };
 }

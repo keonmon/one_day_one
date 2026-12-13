@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import type { ReminderPermission } from '../services/reminderPermission';
-import type { Challenge } from '../domain/challenge';
+import type { Habit } from '../domain/challenge';
 import { ChallengeTransfer } from './ChallengeTransfer';
 import { Button, Panel, styles, type Palette } from './ui';
 
@@ -19,7 +19,7 @@ export function Settings({ c, themePreference, onTheme, permission, onPermission
   onAdPrivacy?: () => Promise<void>;
   onAdRetry?: () => void;
   reminderSyncFailed: boolean; reminderFailureCount: number; onReminderSync: () => Promise<boolean>;
-  challenges: Challenge[]; onImported: () => Promise<void>;
+  challenges: Habit[]; onImported: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -51,20 +51,20 @@ export function Settings({ c, themePreference, onTheme, permission, onPermission
       <ChallengeTransfer c={c} items={challenges} onImported={onImported} />
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>앱 권한</Text>
-        <Text style={[styles.bodyText, { color: c.ink }]}>챌린지 알림 · {status}</Text>
-        <Text style={[styles.caption, { color: c.muted }]}>목표일까지 알림을 보내요. 앱을 열면 다가오는 알림 예약을 갱신해요.</Text>
+        <Text style={[styles.bodyText, { color: c.ink }]}>습관 알림 · {status}</Text>
+        <Text style={[styles.caption, { color: c.muted }]}>진행 중인 습관에 알림을 보내요. 앱을 열면 다가오는 예약을 갱신해요.</Text>
         {permission !== 'unsupported' && permission !== 'granted' && (
           <Button c={c} label={permission === 'blocked' ? '기기 설정 열기' : permission === 'error' ? '권한 다시 확인' : '알림 권한 허용'}
             icon="settings" disabled={busy || permission === 'checking'} onPress={() => void run(async () => {
               const next = await onPermission();
               if (next === 'error') throw new Error('권한 확인 실패');
-              if (next === 'granted') return '챌린지 알림을 허용했어요.';
+              if (next === 'granted') return '습관 알림을 허용했어요.';
               if (next === 'blocked') return '기기 설정에서 ONE DAY ONE의 알림을 허용해 주세요.';
             }, '알림 권한을 확인하지 못했어요. 기기 설정에서 앱의 알림 권한을 확인해 주세요.')} />
         )}
         {reminderSyncFailed && <>
           {reminderFailureCount > 0 && <Text style={[styles.caption, { color: c.muted }]}>
-            예약하지 못한 알림 {reminderFailureCount}개 · 챌린지 상세에서 날짜를 확인할 수 있어요.
+            예약하지 못한 알림 {reminderFailureCount}개 · 습관 상세에서 날짜를 확인할 수 있어요.
           </Text>}
           <Button c={c} label="알림 갱신 다시 시도" icon="refresh" disabled={busy} onPress={() => void run(async () => {
             if (!await onReminderSync()) throw new Error('알림 갱신 실패');
@@ -83,11 +83,11 @@ export function Settings({ c, themePreference, onTheme, permission, onPermission
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>미리보기</Text>
         <Button c={c} label="온보딩 다시 보기" icon="play" onPress={onPreview} />
-        {onSeed && <Button c={c} label="테스트 챌린지 데이터 추가" icon="plus" disabled={busy}
+        {onSeed && <Button c={c} label="테스트 습관 추가" icon="plus" disabled={busy}
           onPress={() => void run(async () => {
             await onSeed();
-            return '12가지 테스트 상황을 준비했어요. 챌린지 목록에서 확인할 수 있어요.';
-          }, '테스트 챌린지를 준비하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.')} />}
+            return '테스트 습관을 추가했어요.';
+          }, '테스트 습관을 추가하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.')} />}
       </Panel>
       {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.accent }]}>{notice}</Text>}
     </ScrollView>
