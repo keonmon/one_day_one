@@ -114,6 +114,18 @@ function activeDaysBetween(habit: HabitDates, records: DayRecord[], start: strin
   return days + records.filter(record => record.date >= start && record.date <= end && isPausedOn(habit, record.date)).length;
 }
 
+export type RatePeriod = 7 | 30 | 'all';
+
+export function ratePeriodStart(period: RatePeriod, today: string) {
+  return period === 'all' ? undefined : addDays(today, 1 - period);
+}
+
+export function habitRateDates(start: string, today: string) {
+  const span = Math.max(0, dayNumber(start, today) - 1);
+  const segments = Math.min(span, 44);
+  return segments ? Array.from({ length: segments + 1 }, (_, index) => addDays(start, Math.round(index * span / segments))) : [today];
+}
+
 export function habitRateHistory(habit: HabitDates, records: DayRecord[], dates: string[], today: string, periodStart = habit.startDate) {
   const start = periodStart > habit.startDate ? periodStart : habit.startDate;
   const entries = records.filter(record => record.date >= start && record.date <= today)

@@ -6,7 +6,7 @@ import {
   changeTodayCount, createHabit, deleteHabit, getOnboardingComplete, getThemePreference, seedDemoData,
   setHabitArchived, setHabitColor, setOnboardingComplete,
 } from './src/data/database';
-import { isArchived, localDateKey, type DayRecord } from './src/domain/challenge';
+import { isArchived, localDateKey, type DayRecord, type RatePeriod } from './src/domain/challenge';
 import type { TransferHabit } from './src/domain/challengeTransfer';
 import { useHabitData } from './src/hooks/useHabitData';
 import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
@@ -16,7 +16,7 @@ import { HabitPager } from './src/components/HabitPager';
 import { HabitCalendar } from './src/components/HabitCalendar';
 import { HabitDetails } from './src/components/HabitDetails';
 import { HabitHome } from './src/components/HabitHome';
-import { HabitOverview, type OverviewPeriod } from './src/components/HabitOverview';
+import { HabitOverview } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
 import { useWebInert } from './src/hooks/useWebInert';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
@@ -47,7 +47,7 @@ function AppContent() {
   const [notice, setNotice] = useState('');
   const [year, setYear] = useState(() => Number(localDateKey().slice(0, 4)));
   const [archiveYear, setArchiveYear] = useState(year);
-  const [overviewPeriod, setOverviewPeriod] = useState<OverviewPeriod>('all');
+  const [overviewPeriod, setOverviewPeriod] = useState<RatePeriod>('all');
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
   const feedbackKey = useRef(0);
   const launchTarget = useRef<React.ComponentRef<typeof View>>(null);
@@ -98,8 +98,7 @@ function AppContent() {
     try {
       const count = await changeTodayCount(id, date, change);
       updateRecord(id, date, count);
-      if (change === 1) setFeedback({ key: ++feedbackKey.current, habitId: id, date, count });
-      else setFeedback(current => current?.habitId === id && current.date === date ? undefined : current);
+      setFeedback({ key: ++feedbackKey.current, habitId: id, date, count, kind: change === 1 ? 'recorded' : 'cancelled' });
     } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
   }
 

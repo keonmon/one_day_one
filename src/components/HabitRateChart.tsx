@@ -1,56 +1,110 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { dayNumber } from '../domain/challenge';
-import { styles, type Palette } from './ui';
+import { dayNumber, type RatePeriod } from '../domain/challenge';
+import { ActionPressable, Button, styles, type Palette } from './ui';
 
 type Point = { date: string; rate: number | null };
-const HEIGHT = 96;
+type Series = { id: number; label: string; color: string; points: Point[] };
 const LEVELS = [100, 75, 50, 25, 0];
 
-export function HabitRateChart({ c, label, points }: { c: Palette; label: string; points: Point[] }) {
-  const [width, setWidth] = useState(0);
-  const first = points[0]?.date;
-  const last = points.at(-1);
-  if (!first || !last || last.rate === null) return null;
-  const span = dayNumber(first, last.date) - 1;
-  const values = points.flatMap(({ date, rate }) => rate === null ? [] : [{
-    date, x: span ? (dayNumber(first, date) - 1) * width / span : width / 2,
-    y: (100 - rate) * HEIGHT / 100,
-  }]);
-  const latest = values.at(-1);
-  const middle = points[Math.floor(points.length / 2)].date;
-  const ticks = span === 0 ? [first] : span < 7 ? [first, last.date] : [first, middle, last.date];
-  const dateLabel = (date: string) => (span >= 365 ? date.slice(0, 7) : date.slice(5)).replace('-', '/');
-
-  return <View accessible accessibilityLabel={label + ', ' + first + '부터 ' + last.date + '까지, 마지막 ' + last.rate + '%'} style={s.chart}>
-    <View aria-hidden style={s.axes}>
-      <View style={s.yLabels}>
-        {LEVELS.map(level => <Text key={level} style={[s.axisText, { color: c.muted, top: (100 - level) * HEIGHT / 100 - 6 }]}>{level}%</Text>)}
-      </View>
-      <View style={s.plot} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-        {LEVELS.map(level => <View key={level} style={[s.rule, { top: (100 - level) * HEIGHT / 100, backgroundColor: c.line }]} />)}
-        {width > 0 && values.slice(1).map((end, index) => {
-          const start = values[index];
-          const dx = end.x - start.x;
-          const dy = end.y - start.y;
-          const length = Math.hypot(dx, dy);
-          return <View key={end.date} style={[s.segment, {
-            left: (start.x + end.x - length) / 2, top: (start.y + end.y) / 2 - 1, width: length,
-            backgroundColor: c.accent, transform: [{ rotate: Math.atan2(dy, dx) + 'rad' }],
-          }]} />;
-        })}
-        {width > 0 && latest && <View style={[s.dot, { left: latest.x - 3, top: latest.y - 3, backgroundColor: c.accent }]} />}
-      </View>
-    </View>
-    <View aria-hidden style={[s.xLabels, ticks.length === 1 && s.singleDate]}>
-      {ticks.map(date => <Text key={date} style={[styles.caption, { color: c.muted }]}>{dateLabel(date)}</Text>)}
-    </View>
+export function HabitRatePeriodPicker({ c, period, onPeriod }: { c: Palette; period: RatePeriod; onPeriod: (value: RatePeriod) => void }) {
+  return <View style={styles.wrap}>
+    {([7, 30, 'all'] as const).map(option => <Button key={option} c={c} label={option === 'all' ? '전체 기간' : `최근 ${option}일`}
+      pressed={period === option} tone={period === option ? 'primary' : 'outline'} onPress={() => onPeriod(option)} />)}
   </View>;
 }
 
+export function HabitRateChart({ c, label, dates, series }: { c: Palette; label: string; dates: string[]; series: Series[] }) {
+  const [width, setWidth] = useState(0);
+  const [focusedId, setFocusedId] = useState<number>();
+  const first = dates[0];
+  const last = dates.at(-1);
+  const compare = series.length > 1;
+  const height = compare ? 154 : 96;
+  const available = series.filter(item => item.points.at(-1)?.rate != null);
+  if (!first || !last || !available.length) {
+    return <Text style={[styles.caption, { color: c.muted }]}>선택한 기간에 집계할 실천율이 없어요.</Text>;
+  }
+  const focused = compare ? available.find(item => item.id === focusedId) : undefined;
+  const visible = focused ? [focused] : available;
+  const span = dayNumber(first, last) - 1;
+  const middle = dates[Math.floor(dates.length / 2)];
+  const ticks = span === 0 ? [first] : span < 7 ? [first, last] : [first, middle, last];
+  const crossesYear = first.slice(0, 4) !== last.slice(0, 4);
+  const dateLabel = (date: string) => {
+    if (span >= 365) return date.slice(0, 7).replace('-', '/');
+    return (crossesYear ? date.slice(2) : date.slice(5)).replace(/-/g, '/');
+  };
+  const chartSummary = visible.length === 1
+    ? `${visible[0].label}, 마지막 실천율 ${visible[0].points.at(-1)?.rate}%`
+    : `습관 ${visible.length}개의 실천율`;
+
+  return <View style={s.section}>
+    <View accessible accessibilityLabel={`${label}, ${first}부터 ${last}까지, ${chartSummary}`} style={s.chart}>
+      <View aria-hidden style={[s.axes, { height }]}>
+        <View style={s.yLabels}>
+          {LEVELS.map(level => <Text key={level} style={[s.axisText, {
+            color: c.muted, top: (100 - level) * height / 100 - 6,
+          }]}>{level}%</Text>)}
+        </View>
+        <View style={s.plot} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+          {LEVELS.map(level => <View key={level} style={[s.rule, { top: (100 - level) * height / 100, backgroundColor: c.line }]} />)}
+          {width > 0 && visible.map(item => <SeriesLine key={item.id} item={item} first={first} span={span} width={width} height={height} />)}
+        </View>
+      </View>
+      <View aria-hidden style={[s.xLabels, ticks.length === 1 && s.singleDate]}>
+        {ticks.map(date => <Text key={date} style={[styles.caption, { color: c.muted }]}>{dateLabel(date)}</Text>)}
+      </View>
+    </View>
+    {compare && <View style={s.legend}>
+      {available.length > 1 && <Text style={[styles.caption, { color: c.muted }]}>
+        {focused ? '선택한 습관을 다시 누르면 전체 그래프를 볼 수 있어요.' : '범례를 누르면 한 습관의 선만 볼 수 있어요.'}
+      </Text>}
+      <View style={styles.wrap}>
+        {series.map(item => {
+          const rate = item.points.at(-1)?.rate;
+          const selected = focused?.id === item.id;
+          const rateLabel = rate == null ? '집계 전' : `${rate}%`;
+          return <ActionPressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.label}, ${rateLabel}`}
+            accessibilityState={{ selected, disabled: rate == null || available.length < 2 }}
+            disabled={rate == null || available.length < 2}
+            onPress={() => setFocusedId(selected ? undefined : item.id)}
+            style={[s.legendItem, { borderColor: selected ? item.color : c.line, backgroundColor: selected ? c.soft : c.surface }]}>
+            <View style={[s.sample, { backgroundColor: rate == null ? c.line : item.color }]} />
+            <Text numberOfLines={1} style={[styles.caption, s.legendLabel, { color: c.ink }]}>{item.label}</Text>
+            <Text style={[styles.caption, { color: c.muted }]}>{rateLabel}</Text>
+          </ActionPressable>;
+        })}
+      </View>
+    </View>}
+  </View>;
+}
+
+function SeriesLine({ item, first, span, width, height }: { item: Series; first: string; span: number; width: number; height: number }) {
+  const values = item.points.flatMap(({ date, rate }) => rate === null ? [] : [{
+    date, x: span ? (dayNumber(first, date) - 1) * width / span : width / 2,
+    y: (100 - rate) * height / 100,
+  }]);
+  const latest = values.at(-1);
+  return <>
+    {values.slice(1).map((end, index) => {
+      const start = values[index];
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const length = Math.hypot(dx, dy);
+      return <View key={end.date} style={[s.segment, {
+        left: (start.x + end.x - length) / 2, top: (start.y + end.y) / 2 - 1, width: length,
+        backgroundColor: item.color, transform: [{ rotate: Math.atan2(dy, dx) + 'rad' }],
+      }]} />;
+    })}
+    {latest && <View style={[s.dot, { left: latest.x - 3, top: latest.y - 3, backgroundColor: item.color }]} />}
+  </>;
+}
+
 const s = StyleSheet.create({
+  section: { gap: 10 },
   chart: { paddingTop: 9, paddingRight: 5, gap: 6 },
-  axes: { flexDirection: 'row', height: HEIGHT, gap: 6 },
+  axes: { flexDirection: 'row', gap: 6 },
   yLabels: { width: 34 },
   axisText: { position: 'absolute', right: 0, fontSize: 10, lineHeight: 12, fontVariant: ['tabular-nums'] },
   plot: { flex: 1, position: 'relative' },
@@ -59,4 +113,9 @@ const s = StyleSheet.create({
   dot: { position: 'absolute', width: 6, height: 6, borderRadius: 3 },
   xLabels: { marginLeft: 40, flexDirection: 'row', justifyContent: 'space-between' },
   singleDate: { justifyContent: 'center' },
+  legend: { gap: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, maxWidth: '100%',
+    paddingHorizontal: 8, borderWidth: 1, borderRadius: 10 },
+  legendLabel: { flexShrink: 1, minWidth: 0 },
+  sample: { width: 14, height: 3, borderRadius: 2 },
 });

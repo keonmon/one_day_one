@@ -6,6 +6,7 @@ const assets = {
   plus: require('../../assets/ui-icons/plus.png'),
   check: require('../../assets/ui-icons/check.png'),
   'minus-circle': require('../../assets/ui-icons/minus-circle.png'),
+  heart: require('../../assets/ui-icons/heart.png'),
   circle: require('../../assets/ui-icons/circle.png'),
   clock: require('../../assets/ui-icons/clock.png'),
   edit: require('../../assets/ui-icons/edit.png'),
