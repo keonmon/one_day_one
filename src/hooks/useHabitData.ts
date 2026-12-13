@@ -56,7 +56,8 @@ export function useHabitData() {
     const target = index + step;
     if (index < 1 || target < 1 || target >= activeOrdered.length) return;
     const ids = activeOrdered.map(habit => habit.id);
-    [ids[index], ids[target]] = [ids[target], ids[index]];
+    const [idToMove] = ids.splice(index, 1);
+    ids.splice(target, 0, idToMove);
     const next = [...ids, ...archived.map(habit => habit.id)];
     await setHabitOrder(next);
     setOrder(next);

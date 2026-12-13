@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, MILESTONES, mondayIndex, type DayRecord, type Habit } from '../domain/challenge';
+import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayIndex, type DayRecord, type Habit } from '../domain/challenge';
 import { dayTextColor, emptyDayColor, habitPalette, practiceShade, WEEKDAYS } from './HabitVisuals';
+import { HabitMilestones, HabitStreaks } from './HabitMilestones';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 function shiftMonth(month: string, offset: number) {
@@ -42,12 +43,8 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       </View>
       <Text style={[styles.caption, { color: theme.muted }]}>{habit.startDate} 시작{isArchived(habit) ? ' · 보관 중' : ''}</Text>
       <Text style={[styles.bodyText, { color: theme.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
-      <View style={styles.wrap} accessibilityLabel="누적 진행일 달성 지점">
-        {MILESTONES.map(day => <Text key={day} style={[s.milestone, { color: stats.activeDays >= day ? theme.accent : theme.muted,
-          backgroundColor: stats.activeDays >= day ? theme.soft : theme.surface, borderColor: theme.line }]}>
-          {day}일{stats.activeDays >= day ? ' 달성' : ''}
-        </Text>)}
-      </View>
+      <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
+      <HabitMilestones c={theme} activeDays={stats.activeDays} title={habit.title} />
     </Panel>
     <Panel c={theme}>
       <View style={s.titleRow}>
@@ -100,5 +97,4 @@ const s = StyleSheet.create({
   dayName: { flex: 1, textAlign: 'center' },
   day: { flex: 1, minWidth: 0, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   count: { fontSize: 9, fontWeight: '800' },
-  milestone: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 11, borderWidth: 1, fontSize: 12, fontWeight: '700' },
 });

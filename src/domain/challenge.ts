@@ -4,6 +4,17 @@ export const HABIT_COLORS = [
   { id: 'lavender', label: '보라', light: '#7049A0', dark: '#C3A2EF' },
   { id: 'berry', label: '베리', light: '#A34469', dark: '#EE9ABC' },
   { id: 'amber', label: '호박', light: '#8F570E', dark: '#EDB46D' },
+  { id: 'mint', label: '민트', light: '#20766D', dark: '#8DDBC8' },
+  { id: 'pine', label: '소나무', light: '#315347', dark: '#8FB79F' },
+  { id: 'olive', label: '올리브', light: '#606928', dark: '#BDC67E' },
+  { id: 'sky', label: '하늘', light: '#306E84', dark: '#93D3EC' },
+  { id: 'navy', label: '남색', light: '#394876', dark: '#97ABEE' },
+  { id: 'iris', label: '아이리스', light: '#574D8E', dark: '#B2A9F3' },
+  { id: 'plum', label: '자두', light: '#753865', dark: '#D59ACA' },
+  { id: 'rose', label: '장미', light: '#9B3E4D', dark: '#E99EA6' },
+  { id: 'coral', label: '산호', light: '#AD4635', dark: '#FF9F8F' },
+  { id: 'clay', label: '테라코타', light: '#884B3B', dark: '#DCA389' },
+  { id: 'slate', label: '회청색', light: '#50616D', dark: '#A7BAC5' },
 ] as const;
 
 export type HabitColor = typeof HABIT_COLORS[number]['id'];

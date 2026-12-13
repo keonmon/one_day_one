@@ -12,6 +12,7 @@ import { useHabitData } from './src/hooks/useHabitData';
 import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
 import { useAdMob } from './src/services/adMob';
 import { AdSpace } from './src/components/AdSpace';
+import { HabitPager } from './src/components/HabitPager';
 import { HabitCalendar } from './src/components/HabitCalendar';
 import { HabitDetails } from './src/components/HabitDetails';
 import { HabitHome } from './src/components/HabitHome';
@@ -60,6 +61,7 @@ function AppContent() {
   const setup = onboarded === false || preview || screen.type === 'create';
   const selected = 'id' in screen ? habits.find(habit => habit.id === screen.id) : undefined;
   const selectedRecords = selected ? records[selected.id] ?? EMPTY_RECORDS : EMPTY_RECORDS;
+  const calendarHabits = selected && isArchived(selected) ? archived : active;
   const activeIndex = active.findIndex(habit => habit.id === selected?.id);
   const ads = useAdMob(onboarded === true && !preview);
 
@@ -141,8 +143,8 @@ function AppContent() {
     : screen.type === 'home' || screen.type === 'archive' ? <HabitHome key={screen.type} c={c} isDark={isDark}
       habits={screen.type === 'archive' ? archived : active} records={records} today={today} year={screen.type === 'archive' ? archiveYear : year}
       onYear={screen.type === 'archive' ? setArchiveYear : setYear} archived={screen.type === 'archive'} primaryId={primaryId}
-      onOpen={(id, initialDate) => push({ type: 'calendar', id, initialDate })} onCreate={() => push({ type: 'create' })} />
-    : screen.type === 'stats' ? <HabitOverview c={c} habits={habits} records={records} today={today}
+      onOpen={(id, initialDate) => push({ type: 'calendar', id, initialDate })} onCreate={() => push({ type: 'create' })} onMove={move} />
+    : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />
     : screen.type === 'settings' ? <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, () => setNotice('화면 모드를 저장하지 못했어요.'))}
       permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
@@ -150,8 +152,18 @@ function AppContent() {
       onAdPrivacy={ads.openPrivacyOptions} onAdRetry={ads.retryInitialization} reminderSyncFailed={reminderSyncFailed}
       reminderFailureCount={reminderScheduleFailures.length} onReminderSync={syncReminders}
       challenges={habits} onImported={async () => { try { await load(); } finally { void syncReminders(); } }} />
-    : screen.type === 'calendar' && selected ? <HabitCalendar key={selected.id} c={c} isDark={isDark} habit={selected} records={selectedRecords}
-      today={today} initialDate={screen.initialDate} onRecord={change => void record(selected.id, today, change)} onDetails={() => push({ type: 'detail', id: selected.id })} />
+    : screen.type === 'calendar' && selected ? width > 0 && <HabitPager key={calendarHabits.map(item => item.id).join(',')}
+      width={width} initialIndex={calendarHabits.findIndex(item => item.id === selected.id)} onPage={index => {
+        const id = calendarHabits[index]?.id;
+        if (id === undefined) return;
+        setFeedback(undefined);
+        setRoutes(current => current.at(-1)?.type === 'calendar'
+          ? [...current.slice(0, -1), { type: 'calendar', id }] : current);
+      }}>
+      {calendarHabits.map(habit => <HabitCalendar key={habit.id} c={c} isDark={isDark} habit={habit} records={records[habit.id] ?? EMPTY_RECORDS}
+        today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
+        onRecord={change => void record(habit.id, today, change)} onDetails={() => push({ type: 'detail', id: habit.id })} />)}
+    </HabitPager>
     : screen.type === 'detail' && selected ? <HabitDetails key={selected.id} c={c} isDark={isDark} habit={selected} records={selectedRecords} today={today}
       permission={permission} onPermission={() => refreshPermission(true)} failures={reminderScheduleFailures} onReminderSync={syncReminders}
       onColor={async color => { await setHabitColor(selected.id, color); updateHabit(selected.id, { color }); }}
