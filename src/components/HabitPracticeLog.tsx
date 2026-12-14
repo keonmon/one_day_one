@@ -17,7 +17,7 @@ export const PRACTICE_ROW_GAP = 7;
 export const PRACTICE_EXIT_MS = 420;
 export const PRACTICE_EXIT_DELAY_MS = 100;
 
-export type ExitingPractice = { entry: HabitPractice; ordinal: number };
+export type ExitingPractice = { entry: HabitPractice; ordinal: number; scrollBeforeExit: boolean };
 
 export function practiceRowsWithExits(entries: HabitPractice[], exits: readonly ExitingPractice[]) {
   if (!exits.length) return entries;
@@ -37,9 +37,13 @@ export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = fa
   const transitioning = entering || (exiting && !reduceMotion && height > 0);
 
   useEffect(() => {
+    if (!ready) {
+      if (exiting) progress.setValue(1);
+      return;
+    }
     if (exiting && reduceMotion) { onExited(entry.id); return; }
     if (!entering && !exiting) { progress.setValue(1); return; }
-    if (!height || (!exiting && !ready)) return;
+    if (!height) return;
     const animation = Animated.timing(progress, {
       toValue: exiting ? 0 : 1,
       duration: exiting ? PRACTICE_EXIT_MS : 620,
@@ -188,7 +192,10 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
     else if (confirmDelete) setConfirmDelete(false);
     else close();
   }}>
-    <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>실천 메모</Text>
+    <View style={styles.row}>
+      <Text accessibilityRole="header" style={[styles.section, { color: c.ink, flex: 1 }]}>실천 메모</Text>
+      <Button c={c} label="" icon="close" accessibilityLabel="메모 편집 닫기" onPress={close} disabled={busy} />
+    </View>
     <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
     <TextInput accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
       maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
@@ -228,7 +235,6 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
         setError('');
         setConfirmDelete(true);
       }} />
-      <Button c={c} label="닫기" onPress={close} disabled={busy} />
       <Button c={c} label="저장" tone="primary" disabled={busy || Boolean(picker)} style={s.save}
         onPress={() => void submit(() => onSave({ date, time: time === originalTime ? entry.time : time, note }), '메모를 저장하지 못했어요.')} />
     </View>}

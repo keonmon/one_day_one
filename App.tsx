@@ -14,7 +14,7 @@ import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
 import { useAdMob } from './src/services/adMob';
 import { AdSpace } from './src/components/AdSpace';
 import { HabitPager } from './src/components/HabitPager';
-import { HabitCalendar } from './src/components/HabitCalendar';
+import { HabitCalendar, PRACTICE_SCROLL_TIMEOUT_MS } from './src/components/HabitCalendar';
 import { HabitDetails } from './src/components/HabitDetails';
 import { HabitPracticeCancelDialog, HabitPracticeEditor, HabitPracticeTimeline, PRACTICE_EXIT_DELAY_MS, PRACTICE_EXIT_MS,
   type ExitingPractice,
@@ -90,7 +90,8 @@ function AppContent() {
   useEffect(() => {
     if (!practiceExits.length) return;
     // A virtualized row can leave the screen before its animation finishes.
-    const expiration = setTimeout(() => setPracticeExits([]), PRACTICE_EXIT_DELAY_MS + PRACTICE_EXIT_MS + 350);
+    const scrollTime = practiceExits.some(item => item.scrollBeforeExit) ? PRACTICE_SCROLL_TIMEOUT_MS : 0;
+    const expiration = setTimeout(() => setPracticeExits([]), scrollTime + PRACTICE_EXIT_DELAY_MS + PRACTICE_EXIT_MS + 350);
     return () => clearTimeout(expiration);
   }, [practiceExits]);
 
@@ -122,12 +123,12 @@ function AppContent() {
   }, [load, restoreTheme, syncReminders]);
   useEffect(initialize, [initialize]);
 
-  function applyPracticeChange(result: PracticeChange) {
+  function applyPracticeChange(result: PracticeChange, scrollBeforeExit = false) {
     if (result.removedId !== undefined) {
       const entry = entries.find(item => item.id === result.removedId);
-      if (entry && !reduceMotion) {
+      if (entry && (!reduceMotion || scrollBeforeExit)) {
         const ordinal = entryOrdinals.get(entry.id) ?? 1;
-        setPracticeExits(current => [...current, { entry, ordinal }]);
+        setPracticeExits(current => [...current, { entry, ordinal, scrollBeforeExit }]);
       }
       setPracticeEntrance(current => current?.id === result.removedId ? undefined : current);
     }
@@ -139,7 +140,7 @@ function AppContent() {
       const result = await changeTodayPractice(id, date, localPracticeTime(new Date()), change);
       if (!result.days.length) return;
       if (result.entry) setPracticeEntrance({ id: result.entry.id, habitId: id, calendar: true, timeline: true });
-      applyPracticeChange(result);
+      applyPracticeChange(result, change === -1);
       setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count,
         kind: change === 1 ? 'recorded' : 'cancelled' });
     } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
@@ -209,6 +210,8 @@ function AppContent() {
         today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
         entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES} exits={practiceExits.filter(item => item.entry.habitId === habit.id)} entryOrdinals={entryOrdinals}
         newEntryId={practiceEntrance?.calendar && habit.id === selected.id && habit.id === practiceEntrance.habitId ? practiceEntrance.id : undefined}
+        scrollExitId={habit.id === selected.id
+          ? practiceExits.findLast(item => item.scrollBeforeExit && item.entry.habitId === habit.id)?.entry.id : undefined}
         reduceMotion={reduceMotion} onEntered={finishCalendarEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId}
         onRecord={() => void record(habit.id, today, 1)} onCancelRecord={() => setCancelPractice({ id: habit.id, date: today })}
         onDetails={() => push({ type: 'detail', id: habit.id })} />)}

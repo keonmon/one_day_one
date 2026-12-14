@@ -14,26 +14,29 @@ function shiftMonth(month: string, offset: number) {
 
 const LIST_TOP_PADDING = StyleSheet.flatten(styles.body)?.paddingTop ?? 0;
 const REVEAL_PAUSE_MS = 65;
-const REVEAL_FALLBACK_MS = 650;
+export const PRACTICE_SCROLL_TIMEOUT_MS = 650;
 const SCROLL_TOLERANCE = 4;
 
-export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, exits, entryOrdinals, newEntryId, reduceMotion,
+export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, exits, entryOrdinals, newEntryId, scrollExitId, reduceMotion,
   onEntered, onExited, onEdit, onRecord, onCancelRecord, onDetails }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
   entries: HabitPractice[]; exits: readonly ExitingPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
+  scrollExitId?: number;
   onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
   onRecord: () => void; onCancelRecord: () => void; onDetails: () => void;
 }) {
   const [selected, setSelected] = useState(initialDate);
   const [month, setMonth] = useState(initialDate.slice(0, 7));
-  const [revealedEntryId, setRevealedEntryId] = useState<number>();
+  const [finishedScroll, setFinishedScroll] = useState<string>();
   const [minimumContentHeight, setMinimumContentHeight] = useState(0);
   const list = useRef<FlatList<HabitPractice>>(null);
   const memoOffset = useRef(0);
   const viewport = useRef({ height: 0, offset: 0, contentHeight: 0 });
   const revealScroll = useRef<{ start: () => void; checkArrival: (offset: number) => void } | undefined>(undefined);
   const rows = useMemo(() => practiceRowsWithExits(entries, exits), [entries, exits]);
-  const newEntryIndex = newEntryId === undefined ? -1 : rows.findIndex(entry => entry.id === newEntryId);
+  const scrollEntryId = scrollExitId ?? newEntryId;
+  const scrollKey = scrollExitId !== undefined ? `exit:${scrollExitId}` : `enter:${newEntryId}`;
+  const scrollIndex = scrollEntryId === undefined ? -1 : rows.findIndex(entry => entry.id === scrollEntryId);
   const theme = habitPalette(c, isDark, habit.color);
   const counts = useMemo(() => new Map(records.map(record => [record.date, record.count])), [records]);
   const stats = useMemo(() => habitStats(habit, records, today), [habit, records, today]);
@@ -47,21 +50,21 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const [year, number] = month.split('-').map(Number);
 
   useEffect(() => {
-    if (newEntryId === undefined || newEntryIndex < 0 || revealedEntryId === newEntryId) return;
+    if (scrollIndex < 0 || finishedScroll === scrollKey) return;
     let pause: ReturnType<typeof setTimeout> | undefined;
     let fallback: ReturnType<typeof setTimeout> | undefined;
     const frame = requestAnimationFrame(() => {
       const { height, offset } = viewport.current;
-      if (!height || !memoOffset.current) { setRevealedEntryId(newEntryId); return; }
-      const rowOffset = memoOffset.current + LIST_TOP_PADDING + newEntryIndex * (PRACTICE_ROW_MIN_HEIGHT + PRACTICE_ROW_GAP);
+      if (!height || !memoOffset.current) { setFinishedScroll(scrollKey); return; }
+      const rowOffset = memoOffset.current + LIST_TOP_PADDING + scrollIndex * (PRACTICE_ROW_MIN_HEIGHT + PRACTICE_ROW_GAP);
       const target = Math.max(offset, Math.round(rowOffset - height * 0.65));
-      if (target - offset <= SCROLL_TOLERANCE) { setRevealedEntryId(newEntryId); return; }
+      if (target - offset <= SCROLL_TOLERANCE) { setFinishedScroll(scrollKey); return; }
 
       const contentNeeded = Math.ceil(target + height);
       let started = false;
       const show = () => {
         clearTimeout(fallback);
-        setRevealedEntryId(newEntryId);
+        setFinishedScroll(scrollKey);
       };
       const start = () => {
         if (started || viewport.current.contentHeight < contentNeeded - 1) return;
@@ -77,7 +80,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
           }
         },
       };
-      // Reserve room while the entering row has no height, including when it is the only row.
+      // Keep the target in view as a row grows or collapses, including when it is the only row.
       setMinimumContentHeight(current => Math.max(current, contentNeeded));
       fallback = setTimeout(() => {
         if (!started) {
@@ -85,7 +88,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
           list.current?.scrollToOffset({ offset: Math.min(target, available), animated: false });
         }
         show();
-      }, REVEAL_FALLBACK_MS);
+      }, PRACTICE_SCROLL_TIMEOUT_MS);
       start();
     });
     return () => {
@@ -94,7 +97,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       clearTimeout(fallback);
       revealScroll.current = undefined;
     };
-  }, [newEntryId, newEntryIndex, reduceMotion, revealedEntryId]);
+  }, [finishedScroll, reduceMotion, scrollIndex, scrollKey]);
 
   function moveMonth(offset: number) {
     const next = shiftMonth(month, offset);
@@ -173,8 +176,10 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     ListEmptyComponent={<Text style={[styles.caption, { color: theme.muted }]}>해냈어요를 누르면 시간과 함께 한 줄 메모를 남길 수 있어요.</Text>}
     renderItem={({ item }) => {
       const exit = exits.find(value => value.entry.id === item.id);
+      const ready = item.id === scrollExitId ? finishedScroll === `exit:${item.id}`
+        : item.id !== newEntryId || finishedScroll === `enter:${item.id}`;
       return <HabitPracticeRow c={theme} entry={item} ordinal={exit?.ordinal ?? entryOrdinals.get(item.id) ?? 1} today={today}
-        animate={item.id === newEntryId} ready={revealedEntryId === item.id} exiting={!!exit} reduceMotion={reduceMotion}
+        animate={item.id === newEntryId} ready={ready} exiting={!!exit} reduceMotion={reduceMotion}
         onEntered={onEntered} onExited={onExited} onEdit={onEdit} />;
     }} />;
 }
