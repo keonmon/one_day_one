@@ -1,8 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
-import { HabitMilestones, HabitStreaks } from './HabitMilestones';
+import { HabitBadgeCollection, HabitMilestones, HabitStreaks } from './HabitMilestones';
 import { habitPalette } from './HabitVisuals';
 import { Button, Panel, styles, type Palette } from './ui';
 
@@ -12,6 +12,7 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
   c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>; today: string; onOpen: (id: number) => void;
   period: RatePeriod; onPeriod: (period: RatePeriod) => void;
 }) {
+  const [showBadges, setShowBadges] = useState(false);
   const start = ratePeriodStart(period, today);
   const dates = useMemo(() => {
     if (!habits.length) return [];
@@ -38,7 +39,10 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
     <Panel c={c}>
       <RateBar c={c} label="전체 실천율" rate={total.days ? Math.round(total.practiced / total.days * 100) : null} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
+      <Button c={c} label="받은 배지" icon="chevron-right" onPress={() => setShowBadges(true)} />
     </Panel>
+    {showBadges && <HabitBadgeCollection c={c} title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
+      onClose={() => setShowBadges(false)} />}
     <Panel c={c}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>습관별 실천율 비교</Text>
       <HabitRateChart c={c} label="습관별 실천율 비교" dates={dates} series={series} />
@@ -52,7 +56,7 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
         <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일 · 총 {stats.times}회</Text>
 
         <HabitStreaks c={theme} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
-        <HabitMilestones c={theme} activeDays={lifetime.activeDays} title={habit.title} />
+        <HabitMilestones c={theme} stats={lifetime} title={habit.title} />
       </Panel>;
     })}
   </ScrollView>;

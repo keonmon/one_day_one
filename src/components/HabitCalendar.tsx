@@ -115,7 +115,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       <Text style={[styles.caption, { color: theme.muted }]}>{habit.startDate} 시작{isArchived(habit) ? ' · 보관 중' : ''}</Text>
       <Text style={[styles.bodyText, { color: theme.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
       <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
-      <HabitMilestones c={theme} activeDays={stats.activeDays} title={habit.title} />
+      <HabitMilestones c={theme} stats={stats} title={habit.title} />
     </Panel>
     <Panel c={theme}>
       <View style={s.titleRow}>

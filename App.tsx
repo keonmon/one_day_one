@@ -50,8 +50,7 @@ function AppContent() {
   const [themeReady, setThemeReady] = useState(false);
   const [initialLoadFinished, setInitialLoadFinished] = useState(false);
   const [notice, setNotice] = useState('');
-  const [year, setYear] = useState(() => Number(localDateKey().slice(0, 4)));
-  const [archiveYear, setArchiveYear] = useState(year);
+  const [remainingOnly, setRemainingOnly] = useState(false);
   const [overviewPeriod, setOverviewPeriod] = useState<RatePeriod>('all');
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
   const [practiceEntrance, setPracticeEntrance] = useState<{ id: number; habitId: number; calendar: boolean; timeline: boolean }>();
@@ -184,8 +183,8 @@ function AppContent() {
     existingTitles={preview ? [] : habits.map(habit => habit.title)} permission={preview ? 'unsupported' : permission}
     onPermission={() => refreshPermission(true)} onCreate={create} onboarding={!onboarded || preview} preview={preview} onExit={exitSetup} />
     : screen.type === 'home' || screen.type === 'archive' ? <HabitHome key={screen.type} c={c} isDark={isDark}
-      habits={screen.type === 'archive' ? archived : active} records={records} today={today} year={screen.type === 'archive' ? archiveYear : year}
-      onYear={screen.type === 'archive' ? setArchiveYear : setYear} archived={screen.type === 'archive'} primaryId={primaryId}
+      habits={screen.type === 'archive' ? archived : active} records={records} today={today}
+      remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)} archived={screen.type === 'archive'} primaryId={primaryId}
       onOpen={(id, initialDate) => push({ type: 'calendar', id, initialDate })} onCreate={() => push({ type: 'create' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />

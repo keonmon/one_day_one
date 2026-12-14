@@ -8,6 +8,7 @@ import type { ReminderPermission } from '../services/reminderPermission';
 import type { ReminderScheduleFailure } from '../services/reminderSchedule';
 import { DismissibleDialog } from './DismissibleDialog';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
+import { HabitBadgeCollection } from './HabitMilestones';
 import { ColorPicker, habitPalette } from './HabitVisuals';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, Panel, styles, type Palette } from './ui';
@@ -30,6 +31,7 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [period, setPeriod] = useState<RatePeriod>('all');
+  const [showBadges, setShowBadges] = useState(false);
   const locked = useRef(false);
   const archived = isArchived(habit);
   const canSchedule = permission === 'granted' && !archived && !loading;
@@ -100,7 +102,9 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
       {habit.importedOn && <Text style={[styles.caption, { color: theme.muted }]}>이 기기에 가져온 날짜 {habit.importedOn}</Text>}
       <Text style={[styles.bodyText, { color: theme.ink }]}>실천율 {stats.rate === null ? '집계 전' : `${stats.rate}% · ${stats.practiced}/${stats.days}일`}</Text>
       <Text style={[styles.caption, { color: theme.muted }]}>현재 연속 {stats.currentStreak}일 · 최고 연속 {stats.bestStreak}일</Text>
+      <Button c={theme} label="받은 배지" icon="chevron-right" onPress={() => setShowBadges(true)} />
     </Panel>
+    {showBadges && <HabitBadgeCollection c={theme} sources={[{ title: habit.title, stats }]} title={habit.title} onClose={() => setShowBadges(false)} />}
     <Panel c={theme}>
       <Text accessibilityRole="header" style={[styles.section, { color: theme.ink }]}>실천율 추이</Text>
       <HabitRatePeriodPicker c={theme} period={period} onPeriod={setPeriod} />

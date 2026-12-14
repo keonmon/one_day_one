@@ -20,7 +20,6 @@ export const HABIT_COLORS = [
 export type HabitColor = typeof HABIT_COLORS[number]['id'];
 export const DEFAULT_HABIT_COLOR: HabitColor = 'leaf';
 export const MAX_DAILY_COUNT = 1_000_000;
-export const MILESTONES = [30, 60, 90] as const;
 export type ArchivePeriod = { startDate: string; endDate?: string };
 export type Habit = {
   id: number;
