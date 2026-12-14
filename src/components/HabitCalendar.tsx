@@ -12,11 +12,11 @@ function shiftMonth(month: string, offset: number) {
   return new Date(Date.UTC(year, number - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
-export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, entryOrdinals, newEntryId, reduceMotion, onEntered, onEdit, onRecord, onDetails }: {
+export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, entryOrdinals, newEntryId, reduceMotion, onEntered, onEdit, onRecord, onCancelRecord, onDetails }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
   entries: HabitPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
   onEntered: (id: number) => void; onEdit: (id: number) => void;
-  onRecord: (change: 1 | -1) => void; onDetails: () => void;
+  onRecord: () => void; onCancelRecord: () => void; onDetails: () => void;
 }) {
   const [selected, setSelected] = useState(initialDate);
   const [month, setMonth] = useState(initialDate.slice(0, 7));
@@ -73,8 +73,8 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
         {selected !== today && <Button c={theme} label="오늘 보기" onPress={() => { setMonth(today.slice(0, 7)); setSelected(today); }} />}
       </View>
       {canWrite && <View style={styles.wrap}>
-        <Button c={theme} label="해냈어요" icon="check" tone="primary" onPress={() => onRecord(1)} style={{ flex: 1 }} />
-        {selectedCount > 0 && <Button c={theme} label="1회 취소" icon="minus-circle" onPress={() => onRecord(-1)} />}
+        <Button c={theme} label="해냈어요" icon="check" tone="primary" onPress={onRecord} style={{ flex: 1 }} />
+        {selectedCount > 0 && <Button c={theme} label="1회 취소" icon="minus-circle" onPress={onCancelRecord} />}
       </View>}
     </Panel>
     <Panel c={theme}>

@@ -16,7 +16,7 @@ import { AdSpace } from './src/components/AdSpace';
 import { HabitPager } from './src/components/HabitPager';
 import { HabitCalendar } from './src/components/HabitCalendar';
 import { HabitDetails } from './src/components/HabitDetails';
-import { HabitPracticeEditor, HabitPracticeTimeline } from './src/components/HabitPracticeLog';
+import { HabitPracticeCancelDialog, HabitPracticeEditor, HabitPracticeTimeline } from './src/components/HabitPracticeLog';
 import { HabitHome } from './src/components/HabitHome';
 import { HabitOverview } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
@@ -54,6 +54,7 @@ function AppContent() {
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
   const [practiceEntrance, setPracticeEntrance] = useState<{ id: number; habitId: number; calendar: boolean; timeline: boolean }>();
   const [editEntryId, setEditEntryId] = useState<number>();
+  const [cancelPractice, setCancelPractice] = useState<{ id: number; date: string }>();
   const feedbackKey = useRef(0);
   const launchTarget = useRef<React.ComponentRef<typeof View>>(null);
   const launchInert = useWebInert(launchVisible);
@@ -186,7 +187,8 @@ function AppContent() {
         entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES} entryOrdinals={entryOrdinals}
         newEntryId={practiceEntrance?.calendar && habit.id === selected.id && habit.id === practiceEntrance.habitId ? practiceEntrance.id : undefined}
         reduceMotion={reduceMotion} onEntered={finishCalendarEntrance} onEdit={setEditEntryId}
-        onRecord={change => void record(habit.id, today, change)} onDetails={() => push({ type: 'detail', id: habit.id })} />)}
+        onRecord={() => void record(habit.id, today, 1)} onCancelRecord={() => setCancelPractice({ id: habit.id, date: today })}
+        onDetails={() => push({ type: 'detail', id: habit.id })} />)}
     </HabitPager>
     : screen.type === 'detail' && selected ? <HabitDetails key={selected.id} c={c} isDark={isDark} habit={selected} records={selectedRecords} today={today}
       permission={permission} onPermission={() => refreshPermission(true)} failures={reminderScheduleFailures} onReminderSync={syncReminders}
@@ -218,12 +220,16 @@ function AppContent() {
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{notice}</Text>
             <Button c={c} label="" icon="close" accessibilityLabel="안내 닫기" onPress={() => setNotice('')} />
           </View>}
-          <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || Boolean(editingEntry) || preview || onboarded !== true} />
+          <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || Boolean(editingEntry || cancelPractice) || preview || onboarded !== true} />
         </View>
       </SafeAreaView>
     </BlurTargetView>
     {launchVisible && themeReady && <SplashOverlay ready={initialLoadFinished && width > 0} reduceMotion={reduceMotion}
       blurTarget={launchTarget} dark={isDark} onFinish={finishLaunch} />}
+    {cancelPractice && <HabitPracticeCancelDialog c={c} onClose={() => setCancelPractice(undefined)} onConfirm={async () => {
+      await record(cancelPractice.id, cancelPractice.date, -1);
+      setCancelPractice(undefined);
+    }} />}
     {editingEntry && editingHabit && <HabitPracticeEditor key={editingEntry.id} c={c} isDark={isDark} entry={editingEntry}
       habitStart={editingHabit.startDate} today={today} dateChangesUsed={dateChangesUsed}
       onClose={() => setEditEntryId(undefined)} onSave={async fields => {

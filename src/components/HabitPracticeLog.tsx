@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Easing, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Easing, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { DismissibleDialog } from './DismissibleDialog';
 import type { Habit } from '../domain/challenge';
 import { DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH, type HabitPractice, type PracticeFields } from '../domain/habitPractice';
 import { blend, habitPalette } from './HabitVisuals';
 import { Icon } from './Icon';
 import PracticeDateTimePicker from './PracticeDateTimePicker';
-import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
+import { ActionPressable, Button, styles, type Palette } from './ui';
 
 export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = false, reduceMotion = false, onEntered, onEdit }: {
   c: Palette; entry: HabitPractice; ordinal: number; today: string; title?: string;
@@ -95,6 +95,29 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, entryOrdinal
     }} />;
 }
 
+export function HabitPracticeCancelDialog({ c, onClose, onConfirm }: { c: Palette; onClose: () => void; onConfirm: () => Promise<void> }) {
+  const locked = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const close = () => { if (!locked.current) onClose(); };
+
+  async function confirm() {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    try { await onConfirm(); }
+    finally { locked.current = false; setBusy(false); }
+  }
+
+  return <DismissibleDialog c={c} onClose={close} busy={busy}>
+    <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>오늘 실천 1회를 취소할까요?</Text>
+    <Text style={[styles.bodyText, { color: c.muted }]}>가장 최근 실천 기록을 지워요. 함께 남긴 메모가 있다면 같이 지워져요.</Text>
+    <View style={styles.wrap}>
+      <Button c={c} label="닫기" onPress={close} disabled={busy} />
+      <Button c={c} label="1회 취소 확인" tone="danger" onPress={() => void confirm()} disabled={busy} style={s.save} />
+    </View>
+  </DismissibleDialog>;
+}
+
 export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateChangesUsed, onClose, onSave, onDelete }: {
   c: Palette; isDark: boolean; entry: HabitPractice; habitStart: string; today: string; dateChangesUsed: number;
   onClose: () => void; onSave: (draft: PracticeFields) => Promise<void>; onDelete: () => Promise<void>;
@@ -127,65 +150,59 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
     setPicker(mode);
   }
 
-  return <Modal transparent visible animationType="fade" onRequestClose={() => {
+  const close = () => { if (!locked.current) onClose(); };
+
+  return <DismissibleDialog c={c} busy={busy} onClose={close} onRequestClose={() => {
     if (locked.current) return;
     if (picker) setPicker(undefined);
     else if (confirmDelete) setConfirmDelete(false);
-    else onClose();
+    else close();
   }}>
-    <SafeAreaView style={[s.overlay, { backgroundColor: c.overlay }]}>
-      <KeyboardAvoidingView style={s.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.dialogBody}>
-          <Panel c={c} style={s.editor}>
-            <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>실천 메모</Text>
-            <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
-            <TextInput accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
-              maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
-            <View style={styles.row}>
-              <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 시간 · {time}</Text>
-              <Button c={c} label="시간 변경" icon="clock" disabled={busy || Boolean(picker)} onPress={() => openPicker('time')} />
-            </View>
-            <View style={styles.row}>
-              <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 날짜 · {date}</Text>
-              {remaining > 0 && <Button c={c} label="날짜 변경" icon="calendar" disabled={busy || Boolean(picker)}
-                onPress={() => openPicker('date')} />}
-            </View>
-            {picker && <PracticeDateTimePicker key={picker} c={c} isDark={isDark} mode={picker}
-              value={picker === 'date' ? date : time} minimumDate={habitStart} maximumDate={today}
-              onConfirm={value => {
-                if (picker === 'date') setDate(value);
-                else setTime(value);
-                setPicker(undefined);
-              }}
-              onCancel={() => setPicker(undefined)} onError={() => {
-                setPicker(undefined);
-                setError('기기 선택기를 열지 못했어요. 다시 시도해 주세요.');
-              }} />}
-            <Text style={[styles.caption, { color: c.muted }]}>{remaining > 0
-              ? `무료 날짜 변경 ${remaining}회 남음` : DATE_CHANGE_LIMIT_MESSAGE}</Text>
-            {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
-            {confirmDelete ? <>
-              <Text style={[styles.bodyText, { color: c.ink }]}>이 실천 기록과 메모를 삭제할까요? 해당 날짜의 실천 횟수가 1회 줄어요.</Text>
-              <View style={styles.wrap}>
-                <Button c={c} label="돌아가기" disabled={busy} onPress={() => { setConfirmDelete(false); setError(''); }} />
-                <Button c={c} label="삭제 확인" tone="danger" disabled={busy}
-                  onPress={() => void submit(onDelete, '실천 기록을 삭제하지 못했어요.')} />
-              </View>
-            </> : <View style={styles.wrap}>
-              <Button c={c} label="삭제" tone="danger" disabled={busy || Boolean(picker)} onPress={() => {
-                Keyboard.dismiss();
-                setError('');
-                setConfirmDelete(true);
-              }} />
-              <Button c={c} label="닫기" onPress={onClose} disabled={busy || Boolean(picker)} />
-              <Button c={c} label="저장" tone="primary" disabled={busy || Boolean(picker)} style={s.save}
-                onPress={() => void submit(() => onSave({ date, time: time === originalTime ? entry.time : time, note }), '메모를 저장하지 못했어요.')} />
-            </View>}
-          </Panel>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  </Modal>;
+    <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>실천 메모</Text>
+    <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
+    <TextInput accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
+      maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
+    <View style={styles.row}>
+      <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 시간 · {time}</Text>
+      <Button c={c} label="시간 변경" icon="clock" disabled={busy || Boolean(picker)} onPress={() => openPicker('time')} />
+    </View>
+    <View style={styles.row}>
+      <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 날짜 · {date}</Text>
+      {remaining > 0 && <Button c={c} label="날짜 변경" icon="calendar" disabled={busy || Boolean(picker)}
+        onPress={() => openPicker('date')} />}
+    </View>
+    {picker && <PracticeDateTimePicker key={picker} c={c} isDark={isDark} mode={picker}
+      value={picker === 'date' ? date : time} minimumDate={habitStart} maximumDate={today}
+      onConfirm={value => {
+        if (picker === 'date') setDate(value);
+        else setTime(value);
+        setPicker(undefined);
+      }}
+      onCancel={() => setPicker(undefined)} onError={() => {
+        setPicker(undefined);
+        setError('기기 선택기를 열지 못했어요. 다시 시도해 주세요.');
+      }} />}
+    <Text style={[styles.caption, { color: c.muted }]}>{remaining > 0
+      ? `무료 날짜 변경 ${remaining}회 남음` : DATE_CHANGE_LIMIT_MESSAGE}</Text>
+    {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
+    {confirmDelete ? <>
+      <Text style={[styles.bodyText, { color: c.ink }]}>이 실천 기록과 메모를 삭제할까요? 해당 날짜의 실천 횟수가 1회 줄어요.</Text>
+      <View style={styles.wrap}>
+        <Button c={c} label="돌아가기" disabled={busy} onPress={() => { setConfirmDelete(false); setError(''); }} />
+        <Button c={c} label="삭제 확인" tone="danger" disabled={busy}
+          onPress={() => void submit(onDelete, '실천 기록을 삭제하지 못했어요.')} />
+      </View>
+    </> : <View style={styles.wrap}>
+      <Button c={c} label="삭제" tone="danger" disabled={busy || Boolean(picker)} onPress={() => {
+        Keyboard.dismiss();
+        setError('');
+        setConfirmDelete(true);
+      }} />
+      <Button c={c} label="닫기" onPress={close} disabled={busy} />
+      <Button c={c} label="저장" tone="primary" disabled={busy || Boolean(picker)} style={s.save}
+        onPress={() => void submit(() => onSave({ date, time: time === originalTime ? entry.time : time, note }), '메모를 저장하지 못했어요.')} />
+    </View>}
+  </DismissibleDialog>;
 }
 
 const s = StyleSheet.create({
@@ -201,9 +218,5 @@ const s = StyleSheet.create({
   timelineHeader: { gap: 10, paddingBottom: 12 },
   filters: { gap: 6, paddingBottom: 2 },
   separator: { height: 7 },
-  overlay: { flex: 1 },
-  keyboard: { flex: 1 },
-  dialogBody: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 18 },
-  editor: { width: '100%', maxWidth: 440 },
   save: { flex: 1 },
 });

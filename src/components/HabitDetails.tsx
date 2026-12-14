@@ -6,6 +6,7 @@ import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodSta
 import { DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds } from '../services/reminders';
 import type { ReminderPermission } from '../services/reminderPermission';
 import type { ReminderScheduleFailure } from '../services/reminderSchedule';
+import { DismissibleDialog } from './DismissibleDialog';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { ColorPicker, habitPalette } from './HabitVisuals';
 import ReminderTimePicker from './ReminderTimePicker';
@@ -73,6 +74,12 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
     await action();
     setRows(await listChallengeReminders(habit.id));
     await sync();
+  }
+
+  function closeDeleteConfirmation() {
+    if (locked.current) return;
+    setConfirmDelete(false);
+    setNotice('');
   }
 
   function saveReminder() {
@@ -155,15 +162,20 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
       </View>}
       <Button c={theme} label={archived ? '보관함에서 꺼내기' : '보관하기'} icon="bookmark" disabled={busy}
         onPress={() => void run(() => onArchive(!archived))} />
-      {confirmDelete ? <>
-        <Text style={[styles.bodyText, { color: theme.ink }]}>습관과 함께 기록한 횟수가 모두 삭제돼요.</Text>
-        <View style={styles.wrap}>
-          <Button c={theme} label="취소" disabled={busy} onPress={() => setConfirmDelete(false)} />
-          <Button c={theme} label="습관 삭제 확인" tone="danger" disabled={busy} onPress={() => void run(onDelete)} />
-        </View>
-      </> : <Button c={theme} label="습관 삭제" tone="danger" disabled={busy} onPress={() => setConfirmDelete(true)} />}
+      <Button c={theme} label="습관 삭제" tone="danger" disabled={busy} onPress={() => {
+        setNotice('');
+        setConfirmDelete(true);
+      }} />
     </Panel>
-    {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: theme.ink }]}>{notice}</Text>}
+    {confirmDelete ? <DismissibleDialog c={theme} busy={busy} onClose={closeDeleteConfirmation}>
+      <Text accessibilityRole="header" style={[styles.section, { color: theme.ink }]}>습관을 삭제할까요?</Text>
+      <Text style={[styles.bodyText, { color: theme.ink }]}>‘{habit.title}’의 실천 기록과 메모가 함께 삭제돼요.</Text>
+      {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: theme.danger }]}>{notice}</Text>}
+      <View style={styles.wrap}>
+        <Button c={theme} label="취소" disabled={busy} onPress={closeDeleteConfirmation} />
+        <Button c={theme} label="습관 삭제 확인" tone="danger" disabled={busy} onPress={() => void run(onDelete)} />
+      </View>
+    </DismissibleDialog> : !!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: theme.ink }]}>{notice}</Text>}
     {picker && draft && <ReminderTimePicker visible initialTime={draft.time} isDark={isDark} onCancel={() => setPicker(false)}
       onConfirm={time => { if (time) setDraft({ ...draft, time }); setPicker(false); }} />}
   </ScrollView>;
