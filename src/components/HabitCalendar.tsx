@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayIndex, type DayRecord, type Habit } from '../domain/challenge';
 import type { HabitPractice } from '../domain/habitPractice';
-import { HabitPracticeRow } from './HabitPracticeLog';
+import { HabitPracticeRow, PRACTICE_ROW_GAP, PRACTICE_ROW_MIN_HEIGHT, practiceRowsWithExits, type ExitingPractice } from './HabitPracticeLog';
 import { dayTextColor, emptyDayColor, habitPalette, practiceShade, WEEKDAYS } from './HabitVisuals';
 import { HabitMilestones, HabitStreaks } from './HabitMilestones';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
@@ -12,17 +12,28 @@ function shiftMonth(month: string, offset: number) {
   return new Date(Date.UTC(year, number - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
-export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, entryOrdinals, newEntryId, reduceMotion, onEntered, onEdit, onRecord, onCancelRecord, onDetails }: {
+const LIST_TOP_PADDING = StyleSheet.flatten(styles.body)?.paddingTop ?? 0;
+const REVEAL_PAUSE_MS = 65;
+const REVEAL_FALLBACK_MS = 650;
+const SCROLL_TOLERANCE = 4;
+
+export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, exits, entryOrdinals, newEntryId, reduceMotion,
+  onEntered, onExited, onEdit, onRecord, onCancelRecord, onDetails }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
-  entries: HabitPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
-  onEntered: (id: number) => void; onEdit: (id: number) => void;
+  entries: HabitPractice[]; exits: readonly ExitingPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
+  onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
   onRecord: () => void; onCancelRecord: () => void; onDetails: () => void;
 }) {
   const [selected, setSelected] = useState(initialDate);
   const [month, setMonth] = useState(initialDate.slice(0, 7));
+  const [revealedEntryId, setRevealedEntryId] = useState<number>();
+  const [minimumContentHeight, setMinimumContentHeight] = useState(0);
   const list = useRef<FlatList<HabitPractice>>(null);
   const memoOffset = useRef(0);
-  const viewport = useRef({ height: 0, offset: 0 });
+  const viewport = useRef({ height: 0, offset: 0, contentHeight: 0 });
+  const revealScroll = useRef<{ start: () => void; checkArrival: (offset: number) => void } | undefined>(undefined);
+  const rows = useMemo(() => practiceRowsWithExits(entries, exits), [entries, exits]);
+  const newEntryIndex = newEntryId === undefined ? -1 : rows.findIndex(entry => entry.id === newEntryId);
   const theme = habitPalette(c, isDark, habit.color);
   const counts = useMemo(() => new Map(records.map(record => [record.date, record.count])), [records]);
   const stats = useMemo(() => habitStats(habit, records, today), [habit, records, today]);
@@ -36,16 +47,54 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const [year, number] = month.split('-').map(Number);
 
   useEffect(() => {
-    if (newEntryId === undefined) return;
+    if (newEntryId === undefined || newEntryIndex < 0 || revealedEntryId === newEntryId) return;
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
     const frame = requestAnimationFrame(() => {
       const { height, offset } = viewport.current;
-      const revealAt = memoOffset.current + 92 - height;
-      if (height && memoOffset.current && revealAt > offset) {
-        list.current?.scrollToOffset({ offset: revealAt, animated: !reduceMotion });
-      }
+      if (!height || !memoOffset.current) { setRevealedEntryId(newEntryId); return; }
+      const rowOffset = memoOffset.current + LIST_TOP_PADDING + newEntryIndex * (PRACTICE_ROW_MIN_HEIGHT + PRACTICE_ROW_GAP);
+      const target = Math.max(offset, Math.round(rowOffset - height * 0.65));
+      if (target - offset <= SCROLL_TOLERANCE) { setRevealedEntryId(newEntryId); return; }
+
+      const contentNeeded = Math.ceil(target + height);
+      let started = false;
+      const show = () => {
+        clearTimeout(fallback);
+        setRevealedEntryId(newEntryId);
+      };
+      const start = () => {
+        if (started || viewport.current.contentHeight < contentNeeded - 1) return;
+        started = true;
+        list.current?.scrollToOffset({ offset: target, animated: !reduceMotion });
+        if (reduceMotion) show();
+      };
+      revealScroll.current = {
+        start,
+        checkArrival: current => {
+          if (started && pause === undefined && Math.abs(current - target) <= SCROLL_TOLERANCE) {
+            pause = setTimeout(show, REVEAL_PAUSE_MS);
+          }
+        },
+      };
+      // Reserve room while the entering row has no height, including when it is the only row.
+      setMinimumContentHeight(current => Math.max(current, contentNeeded));
+      fallback = setTimeout(() => {
+        if (!started) {
+          const available = Math.max(0, viewport.current.contentHeight - height);
+          list.current?.scrollToOffset({ offset: Math.min(target, available), animated: false });
+        }
+        show();
+      }, REVEAL_FALLBACK_MS);
+      start();
     });
-    return () => cancelAnimationFrame(frame);
-  }, [newEntryId, reduceMotion]);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(pause);
+      clearTimeout(fallback);
+      revealScroll.current = undefined;
+    };
+  }, [newEntryId, newEntryIndex, reduceMotion, revealedEntryId]);
 
   function moveMonth(offset: number) {
     const next = shiftMonth(month, offset);
@@ -112,20 +161,27 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       style={[styles.section, { color: theme.ink }]}>실천 메모</Text>
   </View>;
 
-  return <FlatList ref={list} style={s.list} data={entries} keyExtractor={entry => String(entry.id)}
+  return <FlatList ref={list} testID="habit-calendar-list" style={s.list} data={rows} keyExtractor={entry => String(entry.id)}
     onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; }}
-    onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
-    contentContainerStyle={[styles.body, { gap: 0 }]} ListHeaderComponent={header}
-    ItemSeparatorComponent={() => <View style={s.separator} />}
+    onContentSizeChange={(_, height) => { viewport.current.contentHeight = height; revealScroll.current?.start(); }}
+    onScroll={event => {
+      const { y } = event.nativeEvent.contentOffset;
+      viewport.current.offset = y;
+      revealScroll.current?.checkArrival(y);
+    }} scrollEventThrottle={16}
+    contentContainerStyle={[styles.body, { gap: 0, minHeight: minimumContentHeight }]} ListHeaderComponent={header}
     ListEmptyComponent={<Text style={[styles.caption, { color: theme.muted }]}>해냈어요를 누르면 시간과 함께 한 줄 메모를 남길 수 있어요.</Text>}
-    renderItem={({ item }) => <HabitPracticeRow c={theme} entry={item} ordinal={entryOrdinals.get(item.id) ?? 1} today={today}
-      animate={item.id === newEntryId} reduceMotion={reduceMotion} onEntered={onEntered} onEdit={onEdit} />} />;
+    renderItem={({ item }) => {
+      const exit = exits.find(value => value.entry.id === item.id);
+      return <HabitPracticeRow c={theme} entry={item} ordinal={exit?.ordinal ?? entryOrdinals.get(item.id) ?? 1} today={today}
+        animate={item.id === newEntryId} ready={revealedEntryId === item.id} exiting={!!exit} reduceMotion={reduceMotion}
+        onEntered={onEntered} onExited={onExited} onEdit={onEdit} />;
+    }} />;
 }
 
 const s = StyleSheet.create({
   list: { flex: 1, minHeight: 0 },
   header: { gap: 16, paddingBottom: 8 },
-  separator: { height: 7 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   week: { flexDirection: 'row', gap: 3 },

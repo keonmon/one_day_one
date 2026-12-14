@@ -7,7 +7,7 @@ import {
   setHabitArchived, setHabitColor, setOnboardingComplete,
 } from './src/data/database';
 import { isArchived, localDateKey, type DayRecord, type RatePeriod } from './src/domain/challenge';
-import { localPracticeTime, type HabitPractice } from './src/domain/habitPractice';
+import { localPracticeTime, type HabitPractice, type PracticeChange } from './src/domain/habitPractice';
 import type { TransferHabit } from './src/domain/challengeTransfer';
 import { useHabitData } from './src/hooks/useHabitData';
 import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
@@ -16,7 +16,9 @@ import { AdSpace } from './src/components/AdSpace';
 import { HabitPager } from './src/components/HabitPager';
 import { HabitCalendar } from './src/components/HabitCalendar';
 import { HabitDetails } from './src/components/HabitDetails';
-import { HabitPracticeCancelDialog, HabitPracticeEditor, HabitPracticeTimeline } from './src/components/HabitPracticeLog';
+import { HabitPracticeCancelDialog, HabitPracticeEditor, HabitPracticeTimeline, PRACTICE_EXIT_DELAY_MS, PRACTICE_EXIT_MS,
+  type ExitingPractice,
+} from './src/components/HabitPracticeLog';
 import { HabitHome } from './src/components/HabitHome';
 import { HabitOverview } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
@@ -53,6 +55,7 @@ function AppContent() {
   const [overviewPeriod, setOverviewPeriod] = useState<RatePeriod>('all');
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
   const [practiceEntrance, setPracticeEntrance] = useState<{ id: number; habitId: number; calendar: boolean; timeline: boolean }>();
+  const [practiceExits, setPracticeExits] = useState<ExitingPractice[]>([]);
   const [editEntryId, setEditEntryId] = useState<number>();
   const [cancelPractice, setCancelPractice] = useState<{ id: number; date: string }>();
   const feedbackKey = useRef(0);
@@ -80,6 +83,17 @@ function AppContent() {
   const finishTimelineEntrance = useCallback((id: number) => {
     setPracticeEntrance(current => current?.id === id ? { ...current, timeline: false } : current);
   }, []);
+  const finishPracticeExit = useCallback((id: number) => {
+    setPracticeExits(current => current.filter(item => item.entry.id !== id));
+  }, []);
+
+  useEffect(() => {
+    if (!practiceExits.length) return;
+    // A virtualized row can leave the screen before its animation finishes.
+    const expiration = setTimeout(() => setPracticeExits([]), PRACTICE_EXIT_DELAY_MS + PRACTICE_EXIT_MS + 350);
+    return () => clearTimeout(expiration);
+  }, [practiceExits]);
+
   const push = (next: Screen) => { setMenuOpen(false); setNotice(''); setFeedback(undefined); setRoutes(current => [...current, next]); };
   const goHome = () => { setMenuOpen(false); setNotice(''); setFeedback(undefined); setRoutes([HOME]); };
   const back = useCallback(() => {
@@ -108,15 +122,24 @@ function AppContent() {
   }, [load, restoreTheme, syncReminders]);
   useEffect(initialize, [initialize]);
 
+  function applyPracticeChange(result: PracticeChange) {
+    if (result.removedId !== undefined) {
+      const entry = entries.find(item => item.id === result.removedId);
+      if (entry && !reduceMotion) {
+        const ordinal = entryOrdinals.get(entry.id) ?? 1;
+        setPracticeExits(current => [...current, { entry, ordinal }]);
+      }
+      setPracticeEntrance(current => current?.id === result.removedId ? undefined : current);
+    }
+    updatePractice(result);
+  }
+
   async function record(id: number, date: string, change: 1 | -1) {
     try {
       const result = await changeTodayPractice(id, date, localPracticeTime(new Date()), change);
       if (!result.days.length) return;
       if (result.entry) setPracticeEntrance({ id: result.entry.id, habitId: id, calendar: true, timeline: true });
-      if (result.removedId !== undefined) {
-        setPracticeEntrance(current => current?.id === result.removedId ? undefined : current);
-      }
-      updatePractice(result);
+      applyPracticeChange(result);
       setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count,
         kind: change === 1 ? 'recorded' : 'cancelled' });
     } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
@@ -166,8 +189,8 @@ function AppContent() {
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />
     : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
-      entries={entries} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}
-      reduceMotion={reduceMotion} onEntered={finishTimelineEntrance} onEdit={setEditEntryId} />
+      entries={entries} exits={practiceExits} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}
+      reduceMotion={reduceMotion} onEntered={finishTimelineEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId} />
     : screen.type === 'settings' ? <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, () => setNotice('화면 모드를 저장하지 못했어요.'))}
       permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
       onPreview={() => push({ type: 'preview' })} onSeed={SHOW_DEMO ? async () => { await seedDemoData(localDateKey()); await load(); } : undefined}
@@ -184,9 +207,9 @@ function AppContent() {
       }}>
       {calendarHabits.map(habit => <HabitCalendar key={habit.id} c={c} isDark={isDark} habit={habit} records={records[habit.id] ?? EMPTY_RECORDS}
         today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
-        entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES} entryOrdinals={entryOrdinals}
+        entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES} exits={practiceExits.filter(item => item.entry.habitId === habit.id)} entryOrdinals={entryOrdinals}
         newEntryId={practiceEntrance?.calendar && habit.id === selected.id && habit.id === practiceEntrance.habitId ? practiceEntrance.id : undefined}
-        reduceMotion={reduceMotion} onEntered={finishCalendarEntrance} onEdit={setEditEntryId}
+        reduceMotion={reduceMotion} onEntered={finishCalendarEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId}
         onRecord={() => void record(habit.id, today, 1)} onCancelRecord={() => setCancelPractice({ id: habit.id, date: today })}
         onDetails={() => push({ type: 'detail', id: habit.id })} />)}
     </HabitPager>
@@ -236,9 +259,7 @@ function AppContent() {
         updatePractice(await editHabitPractice(editingEntry.id, fields));
         setEditEntryId(undefined);
       }} onDelete={async () => {
-        const result = await deleteHabitPractice(editingEntry.id);
-        updatePractice(result);
-        setPracticeEntrance(current => current?.id === result.removedId ? undefined : current);
+        applyPracticeChange(await deleteHabitPractice(editingEntry.id));
         setEditEntryId(undefined);
       }} />}
     {menuOpen && <Modal transparent animationType="fade" visible onRequestClose={() => setMenuOpen(false)}>

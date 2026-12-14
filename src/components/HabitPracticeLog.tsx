@@ -4,32 +4,59 @@ import {
 } from 'react-native';
 import { DismissibleDialog } from './DismissibleDialog';
 import type { Habit } from '../domain/challenge';
-import { DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH, type HabitPractice, type PracticeFields } from '../domain/habitPractice';
+import { comparePracticeNewest, DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH,
+  type HabitPractice, type PracticeFields,
+} from '../domain/habitPractice';
 import { blend, habitPalette } from './HabitVisuals';
 import { Icon } from './Icon';
 import PracticeDateTimePicker from './PracticeDateTimePicker';
 import { ActionPressable, Button, styles, type Palette } from './ui';
 
-export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = false, reduceMotion = false, onEntered, onEdit }: {
+export const PRACTICE_ROW_MIN_HEIGHT = 52;
+export const PRACTICE_ROW_GAP = 7;
+export const PRACTICE_EXIT_MS = 420;
+export const PRACTICE_EXIT_DELAY_MS = 100;
+
+export type ExitingPractice = { entry: HabitPractice; ordinal: number };
+
+export function practiceRowsWithExits(entries: HabitPractice[], exits: readonly ExitingPractice[]) {
+  if (!exits.length) return entries;
+  return [...entries, ...exits.map(({ entry }) => entry)].sort(comparePracticeNewest);
+}
+
+export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = false, ready = true, exiting = false, reduceMotion = false,
+  onEntered, onExited, onEdit }: {
   c: Palette; entry: HabitPractice; ordinal: number; today: string; title?: string;
-  animate?: boolean; reduceMotion?: boolean; onEntered: (id: number) => void; onEdit: (id: number) => void;
+  animate?: boolean; ready?: boolean; exiting?: boolean; reduceMotion?: boolean;
+  onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
 }) {
   const [entered, setEntered] = useState(!animate || reduceMotion);
   const [height, setHeight] = useState(0);
-  const progress = useRef(new Animated.Value(0)).current;
+  const progress = useRef(new Animated.Value(animate && !reduceMotion ? 0 : 1)).current;
+  const entering = animate && !entered && !reduceMotion;
+  const transitioning = entering || (exiting && !reduceMotion && height > 0);
 
   useEffect(() => {
-    if (entered || reduceMotion || !height) return;
+    if (exiting && reduceMotion) { onExited(entry.id); return; }
+    if (!entering && !exiting) { progress.setValue(1); return; }
+    if (!height || (!exiting && !ready)) return;
     const animation = Animated.timing(progress, {
-      toValue: 1, duration: 620, easing: Easing.bezier(0.2, 0.52, 0.27, 1), useNativeDriver: false, isInteraction: false,
+      toValue: exiting ? 0 : 1,
+      duration: exiting ? PRACTICE_EXIT_MS : 620,
+      delay: exiting ? PRACTICE_EXIT_DELAY_MS : 0,
+      easing: Easing.bezier(0.2, 0.52, 0.27, 1), useNativeDriver: false, isInteraction: false,
     });
-    animation.start(({ finished }) => { if (finished) setEntered(true); });
+    animation.start(({ finished }) => {
+      if (!finished) return;
+      if (exiting) onExited(entry.id);
+      else setEntered(true);
+    });
     return () => animation.stop();
-  }, [entered, height, progress, reduceMotion]);
+  }, [entering, entry.id, exiting, height, onExited, progress, ready, reduceMotion]);
 
   useEffect(() => {
-    if (animate && (entered || reduceMotion)) onEntered(entry.id);
-  }, [animate, entered, entry.id, onEntered, reduceMotion]);
+    if (animate && !entering && !exiting) onEntered(entry.id);
+  }, [animate, entering, entry.id, exiting, onEntered]);
 
   const intensity = 0.94 - 0.57 * 0.76 ** (ordinal - 1);
   const marker = blend(c.surface, c.accent, intensity);
@@ -39,43 +66,45 @@ export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = fa
   const secondaryInk = blend(c.ink, c.muted, 0.82);
   const date = entry.date === today ? '오늘' : entry.date;
   const time = entry.time.slice(0, 5);
-  const row = <ActionPressable accessibilityRole="button"
-    accessibilityLabel={[title, date, time, `이날 ${ordinal}번째 실천`, entry.note || '한 줄 메모 남기기'].filter(Boolean).join(', ')}
-    onPress={() => onEdit(entry.id)} style={[s.entry, { backgroundColor: c.surface, borderColor: c.line, backgroundImage }]}>
-    <View pointerEvents="none" aria-hidden style={[s.entryMarker, { backgroundColor: marker }]} />
-    <View style={s.when}>
-      <Text style={[s.time, { color: c.ink }]}>{time}</Text>
-      <Text style={[styles.caption, { color: secondaryInk }]}>{date}</Text>
-    </View>
-    <View style={s.memo}>
-      {!!title && <Text numberOfLines={1} style={[styles.caption, { color: secondaryInk }]}>{title}</Text>}
-      <Text numberOfLines={1} style={[styles.bodyText, { color: entry.note ? c.ink : secondaryInk, fontWeight: entry.note ? '600' : '400' }]}>
-        {entry.note || '한 줄 메모 남기기'}
-      </Text>
-    </View>
-    <Text style={[styles.caption, { color: secondaryInk }]}>{ordinal}번째</Text>
-    <Icon name="edit" color={secondaryInk} size={16} />
-  </ActionPressable>;
-  if (entered || reduceMotion) return row;
-  return <Animated.View style={[s.entering, {
+  const hidden = entering || exiting;
+  return <Animated.View testID={`practice-row-${entry.id}`} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
+    accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} style={[transitioning && s.transition, transitioning && {
     height: progress.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
   }]}>
-    <Animated.View style={[s.measure, {
+    <Animated.View style={[s.rowContent, transitioning && s.measure, transitioning && {
       opacity: progress.interpolate({ inputRange: [0, 0.08, 0.93, 1], outputRange: [0, 0, 1, 1] }),
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
-    }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>{row}</Animated.View>
+    }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
+      <ActionPressable accessibilityRole="button" tabIndex={hidden ? -1 : undefined}
+        accessibilityLabel={[title, date, time, `이날 ${ordinal}번째 실천`, entry.note || '한 줄 메모 남기기'].filter(Boolean).join(', ')}
+        onPress={hidden ? undefined : () => onEdit(entry.id)} style={[s.entry, { backgroundColor: c.surface, borderColor: c.line, backgroundImage }]}>
+        <View pointerEvents="none" aria-hidden style={[s.entryMarker, { backgroundColor: marker }]} />
+        <View style={s.when}>
+          <Text style={[s.time, { color: c.ink }]}>{time}</Text>
+          <Text style={[styles.caption, { color: secondaryInk }]}>{date}</Text>
+        </View>
+        <View style={s.memo}>
+          {!!title && <Text numberOfLines={1} style={[styles.caption, { color: secondaryInk }]}>{title}</Text>}
+          <Text numberOfLines={1} style={[styles.bodyText, { color: entry.note ? c.ink : secondaryInk, fontWeight: entry.note ? '600' : '400' }]}>
+            {entry.note || '한 줄 메모 남기기'}
+          </Text>
+        </View>
+        <Text style={[styles.caption, { color: secondaryInk }]}>{ordinal}번째</Text>
+        <Icon name="edit" color={secondaryInk} size={16} />
+      </ActionPressable>
+    </Animated.View>
   </Animated.View>;
 }
 
-export function HabitPracticeTimeline({ c, isDark, habits, entries, entryOrdinals, today, newEntryId, reduceMotion, onEntered, onEdit }: {
+export function HabitPracticeTimeline({ c, isDark, habits, entries, exits, entryOrdinals, today, newEntryId, reduceMotion, onEntered, onExited, onEdit }: {
   c: Palette; isDark: boolean; habits: Habit[]; entries: HabitPractice[]; entryOrdinals: ReadonlyMap<number, number>;
-  today: string; newEntryId?: number; reduceMotion: boolean; onEntered: (id: number) => void; onEdit: (id: number) => void;
+  exits: readonly ExitingPractice[]; today: string; newEntryId?: number; reduceMotion: boolean;
+  onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
 }) {
   const [filter, setFilter] = useState<number>();
   const byId = useMemo(() => new Map(habits.map(habit => [habit.id, habit])), [habits]);
-  const visible = useMemo(() => entries.filter(entry => filter === undefined || entry.habitId === filter), [entries, filter]);
+  const visible = useMemo(() => practiceRowsWithExits(entries, exits).filter(entry => filter === undefined || entry.habitId === filter), [entries, exits, filter]);
   return <FlatList data={visible} keyExtractor={entry => String(entry.id)} contentContainerStyle={[styles.body, s.timeline]}
-    ItemSeparatorComponent={() => <View style={s.separator} />}
     ListHeaderComponent={<View style={s.timelineHeader}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>실천 타임라인</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
@@ -89,9 +118,10 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, entryOrdinal
     renderItem={({ item }) => {
       const habit = byId.get(item.habitId);
       if (!habit) return null;
+      const exit = exits.find(value => value.entry.id === item.id);
       return <HabitPracticeRow c={habitPalette(c, isDark, habit.color)} entry={item} today={today} title={habit.title}
-        ordinal={entryOrdinals.get(item.id) ?? 1} animate={item.id === newEntryId} reduceMotion={reduceMotion}
-        onEntered={onEntered} onEdit={onEdit} />;
+        ordinal={exit?.ordinal ?? entryOrdinals.get(item.id) ?? 1} animate={item.id === newEntryId} exiting={!!exit}
+        reduceMotion={reduceMotion} onEntered={onEntered} onExited={onExited} onEdit={onEdit} />;
     }} />;
 }
 
@@ -206,17 +236,17 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
 }
 
 const s = StyleSheet.create({
-  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 23, paddingRight: 12, paddingVertical: 8, minHeight: 52, borderRadius: 12,
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 23, paddingRight: 12, paddingVertical: 8, minHeight: PRACTICE_ROW_MIN_HEIGHT, borderRadius: 12,
     borderWidth: 1, overflow: 'hidden' },
   entryMarker: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
   when: { minWidth: 72 },
   time: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
   memo: { flex: 1, minWidth: 0 },
-  entering: { overflow: 'hidden' },
+  transition: { overflow: 'hidden' },
+  rowContent: { paddingBottom: PRACTICE_ROW_GAP },
   measure: { position: 'absolute', left: 0, right: 0, top: 0 },
   timeline: { gap: 0 },
   timelineHeader: { gap: 10, paddingBottom: 12 },
   filters: { gap: 6, paddingBottom: 2 },
-  separator: { height: 7 },
   save: { flex: 1 },
 });
