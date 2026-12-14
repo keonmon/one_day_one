@@ -1,7 +1,9 @@
 import {
-  canRecordToday, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, localDateKey, MAX_DAILY_COUNT,
+  canRecordToday, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, localDateKey,
   nextArchivePeriods, type DayRecord, type Habit, type HabitColor,
 } from '../domain/challenge';
+import { applyPracticeDays, DATE_CHANGES_SETTING, isPracticeFields, normalizePracticeFields, parseDateChangesUsed,
+  updatePracticeCount, validatePracticeDateMove, type HabitPractice, type PracticeChange, type PracticeFields } from '../domain/habitPractice';
 import { HabitTitleError, habitTitleIssue, isObject, parseArchivePeriods, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
@@ -10,6 +12,8 @@ export type ChallengeReminder = { id: number; challengeId: number; time: string;
 type WebStore = {
   challenges: Habit[];
   records: Record<number, DayRecord[]>;
+  entries: HabitPractice[];
+  nextEntryId: number;
   reminders: ChallengeReminder[];
   settings: Record<string, string>;
   nextChallengeId: number;
@@ -20,7 +24,7 @@ const STORAGE_KEY = `one-day-one.web-preview.${process.env.EXPO_PUBLIC_PREVIEW_I
 let state: WebStore | undefined;
 
 function parseStore(saved: string | null): WebStore {
-  const data: WebStore = { challenges: [], records: {}, reminders: [], settings: {}, nextChallengeId: 1, nextReminderId: 1 };
+  const data: WebStore = { challenges: [], records: {}, entries: [], reminders: [], settings: {}, nextChallengeId: 1, nextReminderId: 1, nextEntryId: 1 };
   if (!saved) return data;
   let input: unknown;
   try { input = JSON.parse(saved); }
@@ -66,6 +70,25 @@ function parseStore(saved: string | null): WebStore {
     const latest = data.challenges.flatMap(item => item.importedOn ?? []).sort().at(-1);
     if (latest) data.settings.last_challenge_import = latest;
   }
+  if (Array.isArray(input.entries)) {
+    const habits = new Set(data.challenges.map(habit => habit.id));
+    const ids = new Set<number>();
+    const remaining = new Map(Object.entries(data.records).flatMap(([id, days]) =>
+      days.map(day => [id + ':' + day.date, day.count] as const)));
+    for (const row of input.entries) {
+      if (!isObject(row)) continue;
+      const { id, habitId } = row;
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1 || ids.has(id)
+        || typeof habitId !== 'number' || !habits.has(habitId) || !isPracticeFields(row)) continue;
+      const key = habitId + ':' + row.date;
+      const count = remaining.get(key) ?? 0;
+      if (count < 1) continue;
+      remaining.set(key, count - 1);
+      ids.add(id);
+      data.entries.push({ id, habitId, date: row.date, time: row.time, note: row.note });
+    }
+  }
+  data.nextEntryId = nextId(input.nextEntryId, data.entries);
   data.nextChallengeId = nextId(input.nextChallengeId, data.challenges);
   data.nextReminderId = nextId(input.nextReminderId, data.reminders);
   return data;
@@ -121,13 +144,21 @@ export async function listHabits() { return [...store().challenges].sort((a, b) 
 export async function listAllRecords(): Promise<Record<number, DayRecord[]>> { return store().records; }
 export async function listRecords(id: number) { return [...(store().records[id] ?? [])].sort((a, b) => a.date.localeCompare(b.date)); }
 
+export async function listPracticeEntries(habitId?: number) {
+  const entries = store().entries;
+  return habitId === undefined ? [...entries] : entries.filter(entry => entry.habitId === habitId);
+}
+export async function getPracticeDateChangesUsed() { return parseDateChangesUsed(store().settings[DATE_CHANGES_SETTING]); }
+
 function insertHabit(data: WebStore, habit: TransferHabit, importedOn?: string): WebStore {
-  const { records, reminders, ...fields } = habit;
+  const { records, reminders, entries = [], ...fields } = habit;
   const id = data.nextChallengeId;
   return {
     ...data,
     challenges: [...data.challenges, { ...fields, id, importedOn, title: habit.title.trim(), ...summaryFor(reminders) }],
     records: { ...data.records, [id]: records },
+    entries: [...data.entries, ...entries.map((entry, index) => ({ ...entry, id: data.nextEntryId + index, habitId: id }))],
+    nextEntryId: data.nextEntryId + entries.length,
     reminders: [...data.reminders, ...reminders.map((reminder, index) => ({ ...reminder, id: data.nextReminderId + index, challengeId: id }))],
     nextChallengeId: id + 1, nextReminderId: data.nextReminderId + reminders.length,
   };
@@ -149,17 +180,46 @@ export async function importChallenge(habit: TransferHabit, title: string, impor
   return true;
 }
 
-export async function changeTodayCount(id: number, date: string, change: 1 | -1) {
+export async function changeTodayPractice(id: number, date: string, time: string, change: 1 | -1): Promise<PracticeChange> {
   const data = store();
   const habit = data.challenges.find(item => item.id === id);
   if (!habit || date !== localDateKey() || !canRecordToday(habit, date)) throw new Error('진행 중인 습관의 오늘 기록만 변경할 수 있어요.');
-  const previous = data.records[id] ?? [];
-  const count = Math.max(0, (previous.find(record => record.date === date)?.count ?? 0) + change);
-  if (count > MAX_DAILY_COUNT) throw new Error('오늘 기록할 수 있는 최대 횟수에 도달했어요.');
-  const next = previous.filter(record => record.date !== date);
-  if (count > 0) next.push({ date, count });
-  persist({ ...data, records: { ...data.records, [id]: next } });
-  return count;
+  const records = data.records[id] ?? [];
+  const previous = records.find(record => record.date === date)?.count ?? 0;
+  const count = updatePracticeCount(previous, change);
+  if (previous === count) return { habitId: id, days: [] };
+  const days = [{ date, count }];
+  const entry = change > 0 ? { ...normalizePracticeFields({ date, time, note: '' }), id: data.nextEntryId, habitId: id } : undefined;
+  const removedId = change < 0 ? data.entries.findLast(item => item.habitId === id && item.date === date)?.id : undefined;
+  persist({
+    ...data, records: { ...data.records, [id]: applyPracticeDays(records, days) },
+    entries: entry ? [...data.entries, entry] : data.entries.filter(item => item.id !== removedId),
+    nextEntryId: data.nextEntryId + Number(Boolean(entry)),
+  });
+  return { habitId: id, days, entry, removedId };
+}
+
+export async function editHabitPractice(entryId: number, draft: PracticeFields): Promise<PracticeChange> {
+  const fields = normalizePracticeFields(draft);
+  const data = store();
+  const current = data.entries.find(item => item.id === entryId);
+  const habit = current && data.challenges.find(item => item.id === current.habitId);
+  if (!current || !habit) throw new Error('수정할 실천 기록을 찾지 못했어요.');
+  const used = parseDateChangesUsed(data.settings[DATE_CHANGES_SETTING]);
+  const dateChangesUsed = validatePracticeDateMove(current, fields, habit, localDateKey(), used);
+  const records = data.records[habit.id] ?? [];
+  const countAt = (date: string) => records.find(record => record.date === date)?.count ?? 0;
+  const days = current.date === fields.date ? [] : [
+    { date: current.date, count: updatePracticeCount(countAt(current.date), -1) },
+    { date: fields.date, count: updatePracticeCount(countAt(fields.date), 1) },
+  ];
+  const entry = { ...current, ...fields };
+  persist({
+    ...data, records: { ...data.records, [habit.id]: applyPracticeDays(records, days) },
+    entries: data.entries.map(item => item.id === entryId ? entry : item),
+    settings: { ...data.settings, [DATE_CHANGES_SETTING]: String(dateChangesUsed) },
+  });
+  return { habitId: habit.id, days, entry, dateChangesUsed };
 }
 
 export async function setHabitArchived(id: number, archived: boolean) {
@@ -209,7 +269,8 @@ export async function deleteHabit(id: number) {
   const data = store();
   const records = { ...data.records };
   delete records[id];
-  persist({ ...data, records, challenges: data.challenges.filter(item => item.id !== id), reminders: data.reminders.filter(item => item.challengeId !== id) });
+  persist({ ...data, records, challenges: data.challenges.filter(item => item.id !== id),
+    entries: data.entries.filter(item => item.habitId !== id), reminders: data.reminders.filter(item => item.challengeId !== id) });
 }
 
 export async function seedDemoData(today: string) {

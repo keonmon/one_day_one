@@ -1,16 +1,18 @@
 import {
   dayNumber, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, type ArchivePeriod, type DayRecord, type Habit,
 } from './challenge';
+import { isPracticeFields, type PracticeFields } from './habitPractice';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 
 export const TRANSFER_MIME = 'application/json';
 export const TRANSFER_FOLDER = 'ONE DAY ONE';
 export const MAX_TRANSFER_BYTES = 8 * 1024 * 1024;
 const FORMAT = 'one-day-one-challenges';
-const VERSION = 2;
+const VERSION = 3;
 
 export type TransferHabit = Pick<Habit, 'title' | 'category' | 'startDate' | 'color' | 'archivePeriods'> & {
   records: DayRecord[];
+  entries?: PracticeFields[];
   reminders: { time: string; message: string; enabled: boolean }[];
 };
 
@@ -69,6 +71,18 @@ function parseHabit(input: unknown, legacy: boolean): TransferHabit | undefined 
     if (!isRecordCount(count)) return;
     output.records.push({ date: record.date, count });
   }
+  if (input.entries !== undefined) {
+    if (!Array.isArray(input.entries)) return;
+    const remaining = new Map(output.records.map(record => [record.date, record.count]));
+    output.entries = [];
+    for (const entry of input.entries) {
+      if (!isPracticeFields(entry)) return;
+      const count = remaining.get(entry.date) ?? 0;
+      if (!count) return;
+      remaining.set(entry.date, count - 1);
+      output.entries.push({ date: entry.date, time: entry.time, note: entry.note });
+    }
+  }
   const times = new Set<string>();
   for (const reminder of reminders) {
     if (!isObject(reminder) || typeof reminder.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminder.time)
@@ -86,7 +100,7 @@ export function readTransfer(text: string): TransferHabit[] {
   let file: unknown;
   try { file = JSON.parse(text.replace(/^\uFEFF/, '')); }
   catch { throw new Error('파일을 읽을 수 없어요. ONE DAY ONE에서 내보낸 JSON 파일을 골라 주세요.'); }
-  if (!isObject(file) || file.format !== FORMAT || (file.version !== 1 && file.version !== VERSION)) {
+  if (!isObject(file) || file.format !== FORMAT || (file.version !== 1 && file.version !== 2 && file.version !== VERSION)) {
     throw new Error('지원하는 ONE DAY ONE 습관 파일인지 확인해 주세요.');
   }
   const legacy = file.version === 1;

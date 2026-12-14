@@ -1,14 +1,16 @@
 import * as SQLite from 'expo-sqlite';
 import {
-  canRecordToday, DEFAULT_HABIT_COLOR, isHabitColor, legacyArchivePeriods, localDateKey, MAX_DAILY_COUNT, nextArchivePeriods,
+  canRecordToday, DEFAULT_HABIT_COLOR, isHabitColor, legacyArchivePeriods, localDateKey, nextArchivePeriods,
   type DayRecord, type Habit, type HabitColor,
 } from '../domain/challenge';
+import { DATE_CHANGES_SETTING, normalizePracticeFields, parseDateChangesUsed, updatePracticeCount, validatePracticeDateMove,
+  type HabitPractice, type PracticeChange, type PracticeFields } from '../domain/habitPractice';
 import { HabitTitleError, habitTitleIssue, parseArchivePeriods, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 
 const DATABASE_NAME = 'one-day-one.db';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 let pending: Promise<SQLite.SQLiteDatabase> | undefined;
 let writeQueue = Promise.resolve();
 
@@ -91,31 +93,43 @@ async function migrateDatabase(db: SQLite.SQLiteDatabase) {
         AND NOT EXISTS(SELECT 1 FROM challenge_reminders r WHERE r.challenge_id=c.id)`, DEFAULT_REMINDER_MESSAGE);
       await tx.runAsync(SETTING, 'challenge_reminders_migrated', 'true');
     }
+    if (version < 2) await migrateHabitData(tx);
     await tx.execAsync(`
-      ALTER TABLE challenges ADD COLUMN color TEXT NOT NULL DEFAULT '${DEFAULT_HABIT_COLOR}';
-      ALTER TABLE challenges ADD COLUMN archive_periods TEXT NOT NULL DEFAULT '[]';
-      ALTER TABLE daily_records ADD COLUMN count INTEGER NOT NULL DEFAULT 1;
+      CREATE TABLE IF NOT EXISTS habit_practice_entries(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        habit_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+        date TEXT NOT NULL, time TEXT NOT NULL, note TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS habit_practice_by_date ON habit_practice_entries(habit_id,date,id);
+      PRAGMA user_version=3;
     `);
-    const legacy = await tx.getAllAsync<{ id: number; startDate: string; targetDays: number }>(
-      "SELECT id,start_date startDate,target_days targetDays FROM challenges WHERE status='completed'",
-    );
-    const today = localDateKey();
-    for (const { id, startDate, targetDays } of legacy) {
-      const periods = legacyArchivePeriods(startDate, targetDays, 'completed', today);
-      await tx.runAsync('UPDATE challenges SET archive_periods=? WHERE id=?', JSON.stringify(periods), id);
-    }
-    if (await tx.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='challenge_plans'")) {
-      await tx.runAsync(`UPDATE challenge_reminders SET message=? WHERE EXISTS (
-        SELECT 1 FROM challenge_plans p WHERE p.challenge_id=challenge_reminders.challenge_id
-          AND p.response=challenge_reminders.message
-      )`, DEFAULT_REMINDER_MESSAGE);
-    }
-    await syncReminderSummary(tx);
-    if (await tx.getFirstAsync('PRAGMA foreign_key_check')) {
-      console.warn('[SQLite] 이전 버전에서 연결된 습관이 없는 행을 발견했어요.');
-    }
-    await tx.execAsync('PRAGMA user_version=2');
   });
+}
+
+async function migrateHabitData(tx: SQLite.SQLiteDatabase) {
+  await tx.execAsync(`
+    ALTER TABLE challenges ADD COLUMN color TEXT NOT NULL DEFAULT '${DEFAULT_HABIT_COLOR}';
+    ALTER TABLE challenges ADD COLUMN archive_periods TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE daily_records ADD COLUMN count INTEGER NOT NULL DEFAULT 1;
+  `);
+  const legacy = await tx.getAllAsync<{ id: number; startDate: string; targetDays: number }>(
+    "SELECT id,start_date startDate,target_days targetDays FROM challenges WHERE status='completed'",
+  );
+  const today = localDateKey();
+  for (const { id, startDate, targetDays } of legacy) {
+    const periods = legacyArchivePeriods(startDate, targetDays, 'completed', today);
+    await tx.runAsync('UPDATE challenges SET archive_periods=? WHERE id=?', JSON.stringify(periods), id);
+  }
+  if (await tx.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='challenge_plans'")) {
+    await tx.runAsync(`UPDATE challenge_reminders SET message=? WHERE EXISTS (
+      SELECT 1 FROM challenge_plans p WHERE p.challenge_id=challenge_reminders.challenge_id
+        AND p.response=challenge_reminders.message
+    )`, DEFAULT_REMINDER_MESSAGE);
+  }
+  await syncReminderSummary(tx);
+  if (await tx.getFirstAsync('PRAGMA foreign_key_check')) {
+    console.warn('[SQLite] 이전 버전에서 연결된 습관이 없는 행을 발견했어요.');
+  }
 }
 
 async function getSetting(key: string) {
@@ -182,13 +196,28 @@ export async function listRecords(id: number): Promise<DayRecord[]> {
   return (await database()).getAllAsync<DayRecord>("SELECT date,count FROM daily_records WHERE challenge_id=? AND outcome='success' AND count>0 ORDER BY date", id);
 }
 
+const INSERT_PRACTICE = 'INSERT INTO habit_practice_entries(habit_id,date,time,note) VALUES(?,?,?,?)';
+const PRACTICE_COLUMNS = 'id,habit_id AS habitId,date,time,note';
+
+export async function listPracticeEntries(habitId?: number): Promise<HabitPractice[]> {
+  const db = await database();
+  return habitId === undefined
+    ? db.getAllAsync<HabitPractice>(`SELECT ${PRACTICE_COLUMNS} FROM habit_practice_entries ORDER BY id`)
+    : db.getAllAsync<HabitPractice>(`SELECT ${PRACTICE_COLUMNS} FROM habit_practice_entries WHERE habit_id=? ORDER BY id`, habitId);
+}
+
+export async function getPracticeDateChangesUsed() {
+  return parseDateChangesUsed(await getSetting(DATE_CHANGES_SETTING));
+}
+
 const INSERT_RECORD = "INSERT INTO daily_records(challenge_id,date,outcome,count) VALUES(?,?,'success',?)";
 async function insertHabit(tx: SQLite.SQLiteDatabase, habit: TransferHabit) {
-  const { title, category, startDate, color, archivePeriods, records, reminders } = habit;
+  const { title, category, startDate, color, archivePeriods, records, reminders, entries = [] } = habit;
   const result = await tx.runAsync('INSERT INTO challenges(title,category,start_date,color,archive_periods) VALUES(?,?,?,?,?)',
     title.trim(), category, startDate, color, JSON.stringify(archivePeriods));
   const id = Number(result.lastInsertRowId);
   for (const { date, count } of records) await tx.runAsync(INSERT_RECORD, id, date, count);
+  for (const { date, time, note } of entries) await tx.runAsync(INSERT_PRACTICE, id, date, time, note);
   for (const { time, message, enabled } of reminders) {
     await tx.runAsync('INSERT INTO challenge_reminders(challenge_id,time,message,enabled) VALUES(?,?,?,?)', id, time, message.trim(), Number(enabled));
   }
@@ -226,21 +255,64 @@ async function getHabitDates(tx: SQLite.SQLiteDatabase, id: number) {
   return { startDate: row.startDate, archivePeriods: periodsFromRow(row) };
 }
 
-export function changeTodayCount(id: number, date: string, change: 1 | -1) {
+async function countPractices(tx: SQLite.SQLiteDatabase, id: number, date: string) {
+  const row = await tx.getFirstAsync<{ count: number }>(
+    "SELECT count FROM daily_records WHERE challenge_id=? AND date=? AND outcome='success'", id, date,
+  );
+  return row?.count ?? 0;
+}
+
+async function savePracticeCount(tx: SQLite.SQLiteDatabase, id: number, date: string, count: number) {
+  if (count === 0) await tx.runAsync("DELETE FROM daily_records WHERE challenge_id=? AND date=? AND outcome='success'", id, date);
+  else await tx.runAsync(`${INSERT_RECORD} ON CONFLICT(challenge_id,date) DO UPDATE SET outcome='success',count=excluded.count`, id, date, count);
+}
+
+export function changeTodayPractice(id: number, date: string, time: string, change: 1 | -1): Promise<PracticeChange> {
   return writeTransaction(async tx => {
     const habit = await getHabitDates(tx, id);
     if (date !== localDateKey() || !canRecordToday(habit, date)) throw new Error('진행 중인 습관의 오늘 기록만 변경할 수 있어요.');
-    const previous = await tx.getFirstAsync<{ count: number }>(
-      "SELECT count FROM daily_records WHERE challenge_id=? AND date=? AND outcome='success'", id, date,
-    );
-    const count = Math.max(0, (previous?.count ?? 0) + change);
-    if (count > MAX_DAILY_COUNT) throw new Error('오늘 기록할 수 있는 최대 횟수에 도달했어요.');
-    if (count === 0) {
-      await tx.runAsync("DELETE FROM daily_records WHERE challenge_id=? AND date=? AND outcome='success'", id, date);
+    const previous = await countPractices(tx, id, date);
+    const count = updatePracticeCount(previous, change);
+    if (count === previous) return { habitId: id, days: [] };
+    await savePracticeCount(tx, id, date, count);
+    const result: PracticeChange = { habitId: id, days: [{ date, count }] };
+    if (change > 0) {
+      const fields = normalizePracticeFields({ date, time, note: '' });
+      const entry = await tx.runAsync(INSERT_PRACTICE, id, fields.date, fields.time, fields.note);
+      result.entry = { ...fields, id: entry.lastInsertRowId, habitId: id };
     } else {
-      await tx.runAsync(`${INSERT_RECORD} ON CONFLICT(challenge_id,date) DO UPDATE SET outcome='success',count=excluded.count`, id, date, count);
+      const entry = await tx.getFirstAsync<{ id: number }>(
+        'SELECT id FROM habit_practice_entries WHERE habit_id=? AND date=? ORDER BY id DESC LIMIT 1', id, date,
+      );
+      if (entry) {
+        await tx.runAsync('DELETE FROM habit_practice_entries WHERE id=?', entry.id);
+        result.removedId = entry.id;
+      }
     }
-    return count;
+    return result;
+  });
+}
+
+export function editHabitPractice(entryId: number, draft: PracticeFields): Promise<PracticeChange> {
+  const fields = normalizePracticeFields(draft);
+  return writeTransaction(async tx => {
+    const entry = await tx.getFirstAsync<HabitPractice>(`SELECT ${PRACTICE_COLUMNS} FROM habit_practice_entries WHERE id=?`, entryId);
+    if (!entry) throw new Error('수정할 실천 기록을 찾지 못했어요.');
+    const habit = await getHabitDates(tx, entry.habitId);
+    const setting = await tx.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', DATE_CHANGES_SETTING);
+    const used = parseDateChangesUsed(setting?.value);
+    const dateChangesUsed = validatePracticeDateMove(entry, fields, habit, localDateKey(), used);
+    const days: DayRecord[] = [];
+    if (entry.date !== fields.date) {
+      const previous = updatePracticeCount(await countPractices(tx, entry.habitId, entry.date), -1);
+      const next = updatePracticeCount(await countPractices(tx, entry.habitId, fields.date), 1);
+      await savePracticeCount(tx, entry.habitId, entry.date, previous);
+      await savePracticeCount(tx, entry.habitId, fields.date, next);
+      await tx.runAsync(SETTING, DATE_CHANGES_SETTING, String(dateChangesUsed));
+      days.push({ date: entry.date, count: previous }, { date: fields.date, count: next });
+    }
+    await tx.runAsync('UPDATE habit_practice_entries SET date=?,time=?,note=? WHERE id=?', fields.date, fields.time, fields.note, entryId);
+    return { habitId: entry.habitId, days, entry: { ...entry, ...fields }, dateChangesUsed };
   });
 }
 

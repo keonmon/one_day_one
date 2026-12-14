@@ -1,10 +1,23 @@
 import { useCallback, useMemo, useState } from 'react';
-import { getHabitOrder, getPrimaryHabitId, listAllRecords, listHabits, setHabitOrder, setPrimaryHabitId } from '../data/database';
+import { getHabitOrder, getPrimaryHabitId, getPracticeDateChangesUsed, listAllRecords, listHabits, listPracticeEntries, setHabitOrder, setPrimaryHabitId } from '../data/database';
 import { isArchived, type DayRecord, type Habit } from '../domain/challenge';
+import { applyPracticeDays, comparePracticeNewest, type HabitPractice, type PracticeChange } from '../domain/habitPractice';
 
 export function useHabitData() {
   const [habits, setHabits] = useState<Habit[]>([]);
-  const [records, setRecords] = useState<Record<number, DayRecord[]>>({});
+  const [practice, setPractice] = useState<{ records: Record<number, DayRecord[]>; entries: HabitPractice[]; dateChangesUsed: number }>({
+    records: {}, entries: [], dateChangesUsed: 0,
+  });
+  const { records, entries, dateChangesUsed } = practice;
+  const entriesByHabit = useMemo(() => {
+    const result = new Map<number, HabitPractice[]>();
+    for (const entry of entries) {
+      const list = result.get(entry.habitId);
+      if (list) list.push(entry);
+      else result.set(entry.habitId, [entry]);
+    }
+    return result;
+  }, [entries]);
   const [order, setOrder] = useState<number[]>([]);
   const [savedPrimary, setSavedPrimary] = useState<number | null>(null);
 
@@ -18,9 +31,11 @@ export function useHabitData() {
   const activeOrdered = useMemo(() => [...active].sort((a, b) => Number(b.id === primaryId) - Number(a.id === primaryId)), [active, primaryId]);
 
   const load = useCallback(async () => {
-    const [next, days, ids, primary] = await Promise.all([listHabits(), listAllRecords(), getHabitOrder(), getPrimaryHabitId()]);
+    const [next, days, ids, primary, logs, used] = await Promise.all([
+      listHabits(), listAllRecords(), getHabitOrder(), getPrimaryHabitId(), listPracticeEntries(), getPracticeDateChangesUsed(),
+    ]);
     setHabits(next);
-    setRecords(days);
+    setPractice({ records: days, entries: logs.sort(comparePracticeNewest), dateChangesUsed: used });
     setOrder(ids);
     setSavedPrimary(primary);
   }, []);
@@ -29,20 +44,25 @@ export function useHabitData() {
     setHabits(current => current.map(habit => habit.id === id ? { ...habit, ...patch } : habit));
   }
 
-  function updateRecord(id: number, date: string, count: number) {
-    setRecords(current => {
-      const next = (current[id] ?? []).filter(record => record.date !== date);
-      if (count > 0) next.push({ date, count });
-      return { ...current, [id]: next };
+  function updatePractice({ habitId, days, entry, removedId, dateChangesUsed: used }: PracticeChange) {
+    setPractice(current => {
+      let nextEntries = current.entries;
+      if (entry) nextEntries = [...nextEntries.filter(item => item.id !== entry.id), entry].sort(comparePracticeNewest);
+      else if (removedId !== undefined) nextEntries = nextEntries.filter(item => item.id !== removedId);
+      return {
+        records: days.length ? { ...current.records, [habitId]: applyPracticeDays(current.records[habitId] ?? [], days) } : current.records,
+        entries: nextEntries,
+        dateChangesUsed: used ?? current.dateChangesUsed,
+      };
     });
   }
 
   function removeHabit(id: number) {
     setHabits(current => current.filter(habit => habit.id !== id));
-    setRecords(current => {
-      const next = { ...current };
+    setPractice(current => {
+      const next = { ...current.records };
       delete next[id];
-      return next;
+      return { ...current, records: next, entries: current.entries.filter(entry => entry.habitId !== id) };
     });
   }
 
@@ -63,5 +83,5 @@ export function useHabitData() {
     setOrder(next);
   }
 
-  return { habits: sorted, active: activeOrdered, archived, records, primaryId, load, updateHabit, updateRecord, removeHabit, makePrimary, move };
+  return { habits: sorted, active: activeOrdered, archived, records, entries, entriesByHabit, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move };
 }

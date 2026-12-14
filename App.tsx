@@ -3,10 +3,11 @@ import { BlurTargetView } from 'expo-blur';
 import { ActivityIndicator, BackHandler, Modal, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  changeTodayCount, createHabit, deleteHabit, getOnboardingComplete, getThemePreference, seedDemoData,
+  changeTodayPractice, createHabit, deleteHabit, editHabitPractice, getOnboardingComplete, getThemePreference, seedDemoData,
   setHabitArchived, setHabitColor, setOnboardingComplete,
 } from './src/data/database';
 import { isArchived, localDateKey, type DayRecord, type RatePeriod } from './src/domain/challenge';
+import { localPracticeTime, type HabitPractice } from './src/domain/habitPractice';
 import type { TransferHabit } from './src/domain/challengeTransfer';
 import { useHabitData } from './src/hooks/useHabitData';
 import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
@@ -15,6 +16,7 @@ import { AdSpace } from './src/components/AdSpace';
 import { HabitPager } from './src/components/HabitPager';
 import { HabitCalendar } from './src/components/HabitCalendar';
 import { HabitDetails } from './src/components/HabitDetails';
+import { HabitPracticeEditor, HabitPracticeTimeline } from './src/components/HabitPracticeLog';
 import { HabitHome } from './src/components/HabitHome';
 import { HabitOverview } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
@@ -26,10 +28,11 @@ import { ActionPressable, Button, Panel, styles, ThemeToggle } from './src/compo
 import { useReducedMotion } from './src/components/useReducedMotion';
 import { useThemeTransition } from './src/components/useThemeTransition';
 
-type Screen = { type: 'home' | 'archive' | 'stats' | 'create' | 'settings' | 'preview' }
+type Screen = { type: 'home' | 'archive' | 'stats' | 'practice' | 'create' | 'settings' | 'preview' }
   | { type: 'calendar'; id: number; initialDate?: string } | { type: 'detail'; id: number };
 const HOME: Screen = { type: 'home' };
 const EMPTY_RECORDS: DayRecord[] = [];
+const EMPTY_ENTRIES: HabitPractice[] = [];
 const SHOW_DEMO = __DEV__ || (Platform.OS === 'web' && Boolean(process.env.EXPO_PUBLIC_PREVIEW_ID));
 
 export default function App() {
@@ -49,10 +52,11 @@ function AppContent() {
   const [archiveYear, setArchiveYear] = useState(year);
   const [overviewPeriod, setOverviewPeriod] = useState<RatePeriod>('all');
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
+  const [editEntryId, setEditEntryId] = useState<number>();
   const feedbackKey = useRef(0);
   const launchTarget = useRef<React.ComponentRef<typeof View>>(null);
   const launchInert = useWebInert(launchVisible);
-  const { habits, active, archived, records, primaryId, load, updateHabit, updateRecord, removeHabit, makePrimary, move } = useHabitData();
+  const { habits, active, archived, records, entries, entriesByHabit, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move } = useHabitData();
   const { today, permission, reminderSyncFailed, reminderScheduleFailures, refreshPermission, syncReminders } = useReminderLifecycle();
   const reduceMotion = useReducedMotion();
   const { isDark, palette: c, preference: themePreference, restoreTheme, selectTheme, toggleTheme } = useThemeTransition(reduceMotion);
@@ -62,6 +66,7 @@ function AppContent() {
   const selected = 'id' in screen ? habits.find(habit => habit.id === screen.id) : undefined;
   const selectedRecords = selected ? records[selected.id] ?? EMPTY_RECORDS : EMPTY_RECORDS;
   const calendarHabits = selected && isArchived(selected) ? archived : active;
+  const editingEntry = editEntryId === undefined ? undefined : entries.find(entry => entry.id === editEntryId);
   const ads = useAdMob(onboarded === true && !preview);
 
   const finishLaunch = useCallback(() => setLaunchVisible(false), []);
@@ -96,9 +101,11 @@ function AppContent() {
 
   async function record(id: number, date: string, change: 1 | -1) {
     try {
-      const count = await changeTodayCount(id, date, change);
-      updateRecord(id, date, count);
-      setFeedback({ key: ++feedbackKey.current, habitId: id, date, count, kind: change === 1 ? 'recorded' : 'cancelled' });
+      const result = await changeTodayPractice(id, date, localPracticeTime(new Date()), change);
+      if (!result.days.length) return;
+      updatePractice(result);
+      setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count, entryId: result.entry?.id,
+        kind: change === 1 ? 'recorded' : 'cancelled' });
     } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
   }
 
@@ -145,6 +152,8 @@ function AppContent() {
       onOpen={(id, initialDate) => push({ type: 'calendar', id, initialDate })} onCreate={() => push({ type: 'create' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />
+    : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} records={records}
+      entries={entries} today={today} onEdit={setEditEntryId} />
     : screen.type === 'settings' ? <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, () => setNotice('화면 모드를 저장하지 못했어요.'))}
       permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
       onPreview={() => push({ type: 'preview' })} onSeed={SHOW_DEMO ? async () => { await seedDemoData(localDateKey()); await load(); } : undefined}
@@ -161,6 +170,8 @@ function AppContent() {
       }}>
       {calendarHabits.map(habit => <HabitCalendar key={habit.id} c={c} isDark={isDark} habit={habit} records={records[habit.id] ?? EMPTY_RECORDS}
         today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
+        entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES}
+        newEntryId={feedback?.habitId === habit.id ? feedback.entryId : undefined} reduceMotion={reduceMotion} onEdit={setEditEntryId}
         onRecord={change => void record(habit.id, today, change)} onDetails={() => push({ type: 'detail', id: habit.id })} />)}
     </HabitPager>
     : screen.type === 'detail' && selected ? <HabitDetails key={selected.id} c={c} isDark={isDark} habit={selected} records={selectedRecords} today={today}
@@ -193,18 +204,24 @@ function AppContent() {
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{notice}</Text>
             <Button c={c} label="" icon="close" accessibilityLabel="안내 닫기" onPress={() => setNotice('')} />
           </View>}
-          <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || preview || onboarded !== true} />
+          <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || Boolean(editingEntry) || preview || onboarded !== true} />
         </View>
       </SafeAreaView>
     </BlurTargetView>
     {launchVisible && themeReady && <SplashOverlay ready={initialLoadFinished && width > 0} reduceMotion={reduceMotion}
       blurTarget={launchTarget} dark={isDark} onFinish={finishLaunch} />}
+    {editingEntry && <HabitPracticeEditor key={editingEntry.id} c={c} entry={editingEntry} today={today} dateChangesUsed={dateChangesUsed}
+      onClose={() => setEditEntryId(undefined)} onSave={async fields => {
+        updatePractice(await editHabitPractice(editingEntry.id, fields));
+        setEditEntryId(undefined);
+      }} />}
     {menuOpen && <Modal transparent animationType="fade" visible onRequestClose={() => setMenuOpen(false)}>
       <SafeAreaView style={[s.menuBackdrop, { backgroundColor: c.overlay }]}>
         <ActionPressable accessibilityRole="button" accessibilityLabel="메뉴 닫기" onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} />
         <Panel c={c} style={s.menu}>
           <Button c={c} label="새 습관 만들기" icon="plus" onPress={() => push({ type: 'create' })} />
           <Button c={c} label="전체 기록" icon="chart" onPress={() => push({ type: 'stats' })} />
+          <Button c={c} label="실천 타임라인" icon="clock" onPress={() => push({ type: 'practice' })} />
           <Button c={c} label="보관함" icon="bookmark" onPress={() => push({ type: 'archive' })} />
           <Button c={c} label="설정" icon="settings" onPress={() => push({ type: 'settings' })} />
         </Panel>

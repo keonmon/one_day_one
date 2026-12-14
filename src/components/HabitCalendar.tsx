@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayIndex, type DayRecord, type Habit } from '../domain/challenge';
+import type { HabitPractice } from '../domain/habitPractice';
+import { HabitPracticeRow } from './HabitPracticeLog';
 import { dayTextColor, emptyDayColor, habitPalette, practiceShade, WEEKDAYS } from './HabitVisuals';
 import { HabitMilestones, HabitStreaks } from './HabitMilestones';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
@@ -10,12 +12,16 @@ function shiftMonth(month: string, offset: number) {
   return new Date(Date.UTC(year, number - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
-export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, onRecord, onDetails }: {
+export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, newEntryId, reduceMotion, onEdit, onRecord, onDetails }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
+  entries: HabitPractice[]; newEntryId?: number; reduceMotion: boolean; onEdit: (id: number) => void;
   onRecord: (change: 1 | -1) => void; onDetails: () => void;
 }) {
   const [selected, setSelected] = useState(initialDate);
   const [month, setMonth] = useState(initialDate.slice(0, 7));
+  const list = useRef<FlatList<HabitPractice>>(null);
+  const memoOffset = useRef(0);
+  const viewport = useRef({ height: 0, offset: 0 });
   const theme = habitPalette(c, isDark, habit.color);
   const counts = useMemo(() => new Map(records.map(record => [record.date, record.count])), [records]);
   const stats = useMemo(() => habitStats(habit, records, today), [habit, records, today]);
@@ -28,6 +34,18 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const earliestMonth = habit.startDate < today ? habit.startDate.slice(0, 7) : today.slice(0, 7);
   const [year, number] = month.split('-').map(Number);
 
+  useEffect(() => {
+    if (newEntryId === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      const { height, offset } = viewport.current;
+      const revealAt = memoOffset.current + 92 - height;
+      if (height && memoOffset.current && revealAt > offset) {
+        list.current?.scrollToOffset({ offset: revealAt, animated: !reduceMotion });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [newEntryId, reduceMotion]);
+
   function moveMonth(offset: number) {
     const next = shiftMonth(month, offset);
     if (next < earliestMonth || next > today.slice(0, 7)) return;
@@ -35,7 +53,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     setSelected(next === today.slice(0, 7) ? today : next === earliestMonth ? habit.startDate : `${next}-01`);
   }
 
-  return <ScrollView contentContainerStyle={styles.body}>
+  const header = <View style={s.header}>
     <Panel c={theme} style={{ borderColor: theme.accent }}>
       <View style={s.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.ink, flex: 1 }]}>{habit.title}</Text>
@@ -49,6 +67,8 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     <Panel c={theme}>
       <View style={s.titleRow}>
         <Text accessibilityLiveRegion="polite" style={[styles.section, { color: theme.ink, flex: 1 }]}>{selected === today ? '오늘' : selected} · {statusText}</Text>
+        {selected === today && entries.length > 0 && <Button c={theme} label="메모 보기" icon="edit"
+          onPress={() => list.current?.scrollToOffset({ offset: memoOffset.current, animated: !reduceMotion })} />}
         {selected !== today && <Button c={theme} label="오늘 보기" onPress={() => { setMonth(today.slice(0, 7)); setSelected(today); }} />}
       </View>
       {canWrite && <View style={styles.wrap}>
@@ -87,10 +107,24 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
         </View>
       ))}
     </Panel>
-  </ScrollView>;
+    <Text accessibilityRole="header" onLayout={event => { memoOffset.current = event.nativeEvent.layout.y; }}
+      style={[styles.section, { color: theme.ink }]}>실천 메모</Text>
+  </View>;
+
+  return <FlatList ref={list} style={s.list} data={entries} keyExtractor={entry => String(entry.id)}
+    onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; }}
+    onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+    contentContainerStyle={[styles.body, { gap: 0 }]} ListHeaderComponent={header}
+    ItemSeparatorComponent={() => <View style={s.separator} />}
+    ListEmptyComponent={<Text style={[styles.caption, { color: theme.muted }]}>해냈어요를 누르면 시간과 함께 한 줄 메모를 남길 수 있어요.</Text>}
+    renderItem={({ item }) => <HabitPracticeRow c={theme} entry={item} count={counts.get(item.date) ?? 1} today={today}
+      animate={item.id === newEntryId} reduceMotion={reduceMotion} onEdit={onEdit} />} />;
 }
 
 const s = StyleSheet.create({
+  list: { flex: 1, minHeight: 0 },
+  header: { gap: 16, paddingBottom: 8 },
+  separator: { height: 7 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   week: { flexDirection: 'row', gap: 3 },

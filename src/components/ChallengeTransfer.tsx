@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getLastChallengeExport, getLastChallengeImport, importChallenge, listChallengeReminders, listRecords, setLastChallengeExport } from '../data/database';
+import { getLastChallengeExport, getLastChallengeImport, importChallenge, listChallengeReminders, listPracticeEntries, listRecords, setLastChallengeExport } from '../data/database';
 import { localDateKey, type Habit } from '../domain/challenge';
 import { habitTitleIssue, readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferHabit } from '../domain/challengeTransfer';
 import { openGoogleDrive, pickChallengeFile, saveChallengeFile, type TransferLocation } from '../services/challengeTransferFiles';
@@ -93,9 +93,10 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
       const getText = async () => {
         const data = await Promise.all(items.filter(item => selected.includes(item.id)).map(async item => {
           const { id, title, category, startDate, color, archivePeriods } = item;
-          const [records, reminders] = await Promise.all([listRecords(id), listChallengeReminders(id)]);
+          const [records, reminders, practice] = await Promise.all([listRecords(id), listChallengeReminders(id), listPracticeEntries(id)]);
           return {
             title, category, startDate, color, archivePeriods, records,
+            entries: practice.map(({ date, time, note }) => ({ date, time, note })),
             reminders: reminders.map(({ time, message, enabled }) => ({ time, message, enabled })),
           };
         }));
@@ -157,7 +158,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {exporting && <>
-              <Text style={[styles.bodyText, { color: c.muted }]}>고른 습관의 기록, 색상, 보관 이력, 알림 설정을 JSON 파일 하나에 담아요.</Text>
+              <Text style={[styles.bodyText, { color: c.muted }]}>고른 습관의 기록, 메모, 색상, 보관 이력, 알림 설정을 JSON 파일 하나에 담아요.</Text>
               <Text style={[styles.caption, { color: c.muted }]}>선택한 습관 {selected.length}개</Text>
               {items.map(item => {
                 const checked = selected.includes(item.id);

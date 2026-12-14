@@ -16,7 +16,7 @@ export function HabitRatePeriodPicker({ c, period, onPeriod }: { c: Palette; per
 
 export function HabitRateChart({ c, label, dates, series }: { c: Palette; label: string; dates: string[]; series: Series[] }) {
   const [width, setWidth] = useState(0);
-  const [focusedId, setFocusedId] = useState<number>();
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<number>>(() => new Set());
   const first = dates[0];
   const last = dates.at(-1);
   const compare = series.length > 1;
@@ -25,8 +25,15 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
   if (!first || !last || !available.length) {
     return <Text style={[styles.caption, { color: c.muted }]}>선택한 기간에 집계할 실천율이 없어요.</Text>;
   }
-  const focused = compare ? available.find(item => item.id === focusedId) : undefined;
-  const visible = focused ? [focused] : available;
+  const visible = compare ? available.filter(item => !hiddenIds.has(item.id)) : available;
+  function toggleSeries(id: number) {
+    setHiddenIds(current => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
   const span = dayNumber(first, last) - 1;
   const middle = dates[Math.floor(dates.length / 2)];
   const ticks = span === 0 ? [first] : span < 7 ? [first, last] : [first, middle, last];
@@ -49,6 +56,7 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
         </View>
         <View style={s.plot} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
           {LEVELS.map(level => <View key={level} style={[s.rule, { top: (100 - level) * height / 100, backgroundColor: c.line }]} />)}
+          {visible.length === 0 && <View style={s.empty}><Text style={[styles.caption, { color: c.muted }]}>비교할 습관을 선택해 주세요.</Text></View>}
           {width > 0 && visible.map(item => <SeriesLine key={item.id} item={item} first={first} span={span} width={width} height={height} />)}
         </View>
       </View>
@@ -57,20 +65,21 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
       </View>
     </View>
     {compare && <View style={s.legend}>
-      {available.length > 1 && <Text style={[styles.caption, { color: c.muted }]}>
-        {focused ? '선택한 습관을 다시 누르면 전체 그래프를 볼 수 있어요.' : '범례를 누르면 한 습관의 선만 볼 수 있어요.'}
-      </Text>}
+      <View style={styles.row}>
+        <Text style={[styles.caption, { color: c.muted, flex: 1 }]}>범례를 눌러 비교할 습관을 고르세요.</Text>
+        {visible.length < available.length && <Button c={c} label="모두 표시" onPress={() => setHiddenIds(new Set())} />}
+      </View>
       <View style={styles.wrap}>
         {series.map(item => {
           const rate = item.points.at(-1)?.rate;
-          const selected = focused?.id === item.id;
+          const selected = rate != null && !hiddenIds.has(item.id);
           const rateLabel = rate == null ? '집계 전' : `${rate}%`;
-          return <ActionPressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.label}, ${rateLabel}`}
-            accessibilityState={{ selected, disabled: rate == null || available.length < 2 }}
-            disabled={rate == null || available.length < 2}
-            onPress={() => setFocusedId(selected ? undefined : item.id)}
+          return <ActionPressable key={item.id} accessibilityRole="checkbox" accessibilityLabel={`${item.label}, ${rateLabel}`}
+            accessibilityState={{ checked: selected, disabled: rate == null }} aria-checked={selected}
+            disabled={rate == null}
+            onPress={() => toggleSeries(item.id)}
             style={[s.legendItem, { borderColor: selected ? item.color : c.line, backgroundColor: selected ? c.soft : c.surface }]}>
-            <View style={[s.sample, { backgroundColor: rate == null ? c.line : item.color }]} />
+            <View style={[s.sample, { backgroundColor: selected ? item.color : c.line }]} />
             <Text numberOfLines={1} style={[styles.caption, s.legendLabel, { color: c.ink }]}>{item.label}</Text>
             <Text style={[styles.caption, { color: c.muted }]}>{rateLabel}</Text>
           </ActionPressable>;
@@ -108,6 +117,7 @@ const s = StyleSheet.create({
   yLabels: { width: 34 },
   axisText: { position: 'absolute', right: 0, fontSize: 10, lineHeight: 12, fontVariant: ['tabular-nums'] },
   plot: { flex: 1, position: 'relative' },
+  empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   rule: { position: 'absolute', left: 0, right: 0, height: 1 },
   segment: { position: 'absolute', height: 2, borderRadius: 1 },
   dot: { position: 'absolute', width: 6, height: 6, borderRadius: 3 },
