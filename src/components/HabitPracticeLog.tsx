@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Habit } from '../domain/challenge';
 import { DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH, type HabitPractice, type PracticeFields } from '../domain/habitPractice';
-import { blend, dayTextColor, habitPalette } from './HabitVisuals';
+import { blend, habitPalette } from './HabitVisuals';
 import { Icon } from './Icon';
 import PracticeDateTimePicker from './PracticeDateTimePicker';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
@@ -31,24 +31,28 @@ export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = fa
     if (animate && (entered || reduceMotion)) onEntered(entry.id);
   }, [animate, entered, entry.id, onEntered, reduceMotion]);
 
-  const background = blend(c.surface, c.accent, 0.94 - 0.57 * 0.76 ** (ordinal - 1));
-  const ink = dayTextColor(background);
+  const intensity = 0.94 - 0.57 * 0.76 ** (ordinal - 1);
+  const marker = blend(c.surface, c.accent, intensity);
+  const tint = blend(c.surface, c.accent, 0.07 + intensity * 0.1);
+  const backgroundImage = 'linear-gradient(90deg, ' + tint + ', ' + c.surface + ' 64%)';
+  const secondaryInk = blend(c.ink, c.muted, 0.82);
   const date = entry.date === today ? '오늘' : entry.date;
   const time = entry.time.slice(0, 5);
   const row = <ActionPressable accessibilityRole="button"
     accessibilityLabel={[title, date, time, entry.note || '한 줄 메모 남기기'].filter(Boolean).join(', ')}
-    onPress={() => onEdit(entry.id)} style={[s.entry, { backgroundColor: background }]}>
+    onPress={() => onEdit(entry.id)} style={[s.entry, { backgroundColor: c.surface, borderColor: c.line, backgroundImage }]}>
+    <View pointerEvents="none" aria-hidden style={[s.entryMarker, { backgroundColor: marker }]} />
     <View style={s.when}>
-      <Text style={[s.time, { color: ink }]}>{time}</Text>
-      <Text style={[styles.caption, { color: ink }]}>{date}</Text>
+      <Text style={[s.time, { color: c.ink }]}>{time}</Text>
+      <Text style={[styles.caption, { color: secondaryInk }]}>{date}</Text>
     </View>
     <View style={s.memo}>
-      {!!title && <Text numberOfLines={1} style={[styles.caption, { color: ink }]}>{title}</Text>}
-      <Text numberOfLines={1} style={[styles.bodyText, { color: ink, fontWeight: entry.note ? '600' : '400' }]}>
+      {!!title && <Text numberOfLines={1} style={[styles.caption, { color: secondaryInk }]}>{title}</Text>}
+      <Text numberOfLines={1} style={[styles.bodyText, { color: entry.note ? c.ink : secondaryInk, fontWeight: entry.note ? '600' : '400' }]}>
         {entry.note || '한 줄 메모 남기기'}
       </Text>
     </View>
-    <Icon name="edit" color={ink} size={16} />
+    <Icon name="edit" color={secondaryInk} size={16} />
   </ActionPressable>;
   if (entered || reduceMotion) return row;
   return <Animated.View style={[s.entering, {
@@ -167,7 +171,9 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
 }
 
 const s = StyleSheet.create({
-  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 52, borderRadius: 12 },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 15, paddingRight: 12, paddingVertical: 8, minHeight: 52, borderRadius: 12,
+    borderWidth: 1, overflow: 'hidden' },
+  entryMarker: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   when: { minWidth: 72 },
   time: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
   memo: { flex: 1, minWidth: 0 },
