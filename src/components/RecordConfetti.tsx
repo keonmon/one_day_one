@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics';
 import { Icon } from './Icon';
 
 const colors = [
@@ -156,12 +157,18 @@ export function GoalConfetti() {
       useNativeDriver: Platform.OS !== 'web', isInteraction: false,
     });
     animation.start(({ finished: completed }) => { if (completed) setFinished(true); });
-    return () => animation.stop();
+    const haptics = Platform.OS !== 'web' && AppState.currentState === 'active'
+      ? confettiBurstTimes(false).map(delay => setTimeout(() => {
+        if (AppState.currentState === 'active') void playRecordPulse(0.72, 36);
+      }, delay))
+      : [];
+    if (haptics.length) prepareRecordHaptics();
+    return () => { animation.stop(); haptics.forEach(clearTimeout); };
   }, [area, finished, progress]);
 
   if (finished) return null;
   return (
-    <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}
+    <View testID="badge-award-confetti" pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
       onLayout={({ nativeEvent: { layout: { width, height } } }) => {
         if (width > 0 && height > 0) setArea(current => current ?? { width, height });
       }}>

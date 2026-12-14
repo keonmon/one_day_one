@@ -10,6 +10,7 @@ import { isArchived, localDateKey, type DayRecord, type RatePeriod } from './src
 import { localPracticeTime, type HabitPractice, type PracticeChange } from './src/domain/habitPractice';
 import type { TransferHabit } from './src/domain/challengeTransfer';
 import { useHabitData } from './src/hooks/useHabitData';
+import { useHabitBadgeAwards } from './src/hooks/useHabitBadgeAwards';
 import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
 import { useAdMob } from './src/services/adMob';
 import { AdSpace } from './src/components/AdSpace';
@@ -20,8 +21,10 @@ import { HabitPracticeCancelDialog, HabitPracticeEditor, HabitPracticeTimeline, 
   type ExitingPractice,
 } from './src/components/HabitPracticeLog';
 import { HabitHome } from './src/components/HabitHome';
+import { HabitBadgeAwardDialog } from './src/components/HabitMilestones';
 import { HabitOverview } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
+import { habitPalette } from './src/components/HabitVisuals';
 import { useWebInert } from './src/hooks/useWebInert';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
 import { Settings } from './src/components/Settings';
@@ -73,12 +76,28 @@ function AppContent() {
   const editingEntry = editEntryId === undefined ? undefined : entries.find(entry => entry.id === editEntryId);
   const editingHabit = editingEntry && habits.find(habit => habit.id === editingEntry.habitId);
   const ads = useAdMob(onboarded === true && !preview);
+  const { loadBadgeHistory, nextAward, acknowledgeAward } = useHabitBadgeAwards(habits, records, today, onboarded !== null);
+  const awardEntryId = !reduceMotion && nextAward && screen.type === 'calendar' && screen.id === nextAward.habit.id
+    && practiceEntrance?.habitId === screen.id && practiceEntrance.calendar ? practiceEntrance.id : undefined;
+  const badgeAward = launchVisible || setup || menuOpen || editingEntry || cancelPractice || awardEntryId !== undefined
+    ? undefined : nextAward;
+  const showRecordFeedback = !badgeAward && !(nextAward?.habit.id === feedback?.habitId && feedback?.kind === 'recorded');
+
+  useEffect(() => {
+    if (badgeAward) setFeedback(undefined);
+  }, [badgeAward]);
 
   const finishLaunch = useCallback(() => setLaunchVisible(false), []);
   const clearFeedback = useCallback((key: number) => setFeedback(current => current?.key === key ? undefined : current), []);
   const finishCalendarEntrance = useCallback((id: number) => {
     setPracticeEntrance(current => current?.id === id ? { ...current, calendar: false } : current);
   }, []);
+  useEffect(() => {
+    if (awardEntryId === undefined) return;
+    // A virtualized row can stay offscreen when the user interrupts the automatic scroll.
+    const timeout = setTimeout(() => finishCalendarEntrance(awardEntryId), PRACTICE_SCROLL_TIMEOUT_MS + 900);
+    return () => clearTimeout(timeout);
+  }, [awardEntryId, finishCalendarEntrance]);
   const finishTimelineEntrance = useCallback((id: number) => {
     setPracticeEntrance(current => current?.id === id ? { ...current, timeline: false } : current);
   }, []);
@@ -115,11 +134,11 @@ function AppContent() {
   const initialize = useCallback(() => {
     setNotice('');
     const theme = getThemePreference().then(restoreTheme).finally(() => setThemeReady(true));
-    void Promise.all([load(), getOnboardingComplete(), theme]).then(([, done]) => {
+    void Promise.all([load(), getOnboardingComplete(), theme, loadBadgeHistory()]).then(([, done]) => {
       setOnboarded(done);
       void syncReminders();
     }).catch(() => setNotice('저장된 데이터를 불러오지 못했어요.')).finally(() => setInitialLoadFinished(true));
-  }, [load, restoreTheme, syncReminders]);
+  }, [load, loadBadgeHistory, restoreTheme, syncReminders]);
   useEffect(initialize, [initialize]);
 
   function applyPracticeChange(result: PracticeChange, scrollBeforeExit = false) {
@@ -238,19 +257,21 @@ function AppContent() {
           </View>}
           <View style={s.body}>
             {template}
-            {screen.type === 'calendar' && feedback?.habitId === selected?.id && feedback?.date === today && <RecordFeedback key={feedback.key}
+            {showRecordFeedback && screen.type === 'calendar' && feedback?.habitId === selected?.id && feedback?.date === today && <RecordFeedback key={feedback.key}
               feedback={feedback} reduceMotion={reduceMotion} onFinish={clearFeedback} />}
           </View>
           {!!notice && onboarded !== null && <View style={s.notice}>
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{notice}</Text>
             <Button c={c} label="" icon="close" accessibilityLabel="안내 닫기" onPress={() => setNotice('')} />
           </View>}
-          <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || Boolean(editingEntry || cancelPractice) || preview || onboarded !== true} />
+          <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || Boolean(editingEntry || cancelPractice || badgeAward) || preview || onboarded !== true} />
         </View>
       </SafeAreaView>
     </BlurTargetView>
     {launchVisible && themeReady && <SplashOverlay ready={initialLoadFinished && width > 0} reduceMotion={reduceMotion}
       blurTarget={launchTarget} dark={isDark} onFinish={finishLaunch} />}
+    {badgeAward && <HabitBadgeAwardDialog key={badgeAward.habit.id} c={habitPalette(c, isDark, badgeAward.habit.color)}
+      title={badgeAward.habit.title} badges={badgeAward.badges} reduceMotion={reduceMotion} onClose={() => acknowledgeAward(badgeAward)} />}
     {cancelPractice && <HabitPracticeCancelDialog c={c} onClose={() => setCancelPractice(undefined)} onConfirm={async () => {
       await record(cancelPractice.id, cancelPractice.date, -1);
       setCancelPractice(undefined);

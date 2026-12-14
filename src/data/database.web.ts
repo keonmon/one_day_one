@@ -7,6 +7,7 @@ import { applyPracticeDays, DATE_CHANGES_SETTING, isPracticeFields, normalizePra
 import { HabitTitleError, habitTitleIssue, isObject, parseArchivePeriods, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
+import { parseSeenHabitBadges, SEEN_HABIT_BADGES_SETTING, type SeenHabitBadges } from '../domain/habitBadges';
 
 export type ChallengeReminder = { id: number; challengeId: number; time: string; message: string; enabled: boolean };
 type WebStore = {
@@ -117,6 +118,9 @@ function setSetting(key: string, value: string) {
   const data = store();
   persist({ ...data, settings: { ...data.settings, [key]: value } });
 }
+
+export async function getSeenHabitBadges() { return parseSeenHabitBadges(store().settings[SEEN_HABIT_BADGES_SETTING]); }
+export async function setSeenHabitBadges(value: SeenHabitBadges) { setSetting(SEEN_HABIT_BADGES_SETTING, JSON.stringify(value)); }
 
 export async function getThemePreference() {
   const theme = store().settings.theme;

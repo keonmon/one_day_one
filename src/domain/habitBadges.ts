@@ -13,8 +13,28 @@ export const HABIT_BADGES = [
 ] as const;
 
 export type HabitBadge = typeof HABIT_BADGES[number];
+export type HabitBadgeId = HabitBadge['id'];
 export type BadgeStats = { activeDays: number; practiced: number };
+export type SeenHabitBadges = Record<number, HabitBadgeId[]>;
+export const SEEN_HABIT_BADGES_SETTING = 'seen_habit_badges';
+
+const badgeIds = new Set<string>(HABIT_BADGES.map(badge => badge.id));
 
 export function earnedHabitBadges(stats: BadgeStats) {
   return HABIT_BADGES.filter(badge => stats[badge.basis] >= badge.days);
+}
+
+export function parseSeenHabitBadges(value: string | undefined): SeenHabitBadges {
+  if (!value) return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).flatMap(([id, badges]) => (
+      /^\d+$/.test(id) && Array.isArray(badges)
+        ? [[id, badges.filter((badge): badge is HabitBadgeId => typeof badge === 'string' && badgeIds.has(badge))]]
+        : []
+    )));
+  } catch {
+    return {};
+  }
 }

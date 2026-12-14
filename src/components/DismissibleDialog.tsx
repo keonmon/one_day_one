@@ -3,8 +3,8 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Panel, type Palette } from './ui';
 
-export function DismissibleDialog({ c, children, onClose, onRequestClose = onClose, busy = false }: {
-  c: Palette; children: ReactNode; onClose: () => void; onRequestClose?: () => void; busy?: boolean;
+export function DismissibleDialog({ c, children, onClose, onRequestClose = onClose, busy = false, overlay }: {
+  c: Palette; children: ReactNode; onClose: () => void; onRequestClose?: () => void; busy?: boolean; overlay?: ReactNode;
 }) {
   return <Modal transparent visible animationType="fade" onRequestClose={onRequestClose}>
     <SafeAreaView style={[s.fill, { backgroundColor: c.overlay }]}>
@@ -14,6 +14,7 @@ export function DismissibleDialog({ c, children, onClose, onRequestClose = onClo
           <Panel c={c} style={s.panel}>{children}</Panel>
         </ScrollView>
       </KeyboardAvoidingView>
+      {overlay}
     </SafeAreaView>
   </Modal>;
 }

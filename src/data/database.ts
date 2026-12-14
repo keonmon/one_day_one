@@ -8,6 +8,7 @@ import { DATE_CHANGES_SETTING, normalizePracticeFields, parseDateChangesUsed, up
 import { HabitTitleError, habitTitleIssue, parseArchivePeriods, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
+import { parseSeenHabitBadges, SEEN_HABIT_BADGES_SETTING, type SeenHabitBadges } from '../domain/habitBadges';
 
 const DATABASE_NAME = 'one-day-one.db';
 const SCHEMA_VERSION = 3;
@@ -135,6 +136,11 @@ async function migrateHabitData(tx: SQLite.SQLiteDatabase) {
 async function getSetting(key: string) {
   const row = await (await database()).getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', key);
   return row?.value;
+}
+
+export async function getSeenHabitBadges() { return parseSeenHabitBadges(await getSetting(SEEN_HABIT_BADGES_SETTING)); }
+export function setSeenHabitBadges(value: SeenHabitBadges) {
+  return writeTransaction(tx => tx.runAsync(SETTING, SEEN_HABIT_BADGES_SETTING, JSON.stringify(value)));
 }
 
 export async function getThemePreference() {

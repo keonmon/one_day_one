@@ -1,6 +1,6 @@
 export const ONBOARDING_INTRO = {
   title: '작은 습관부터\n오늘 한 번',
-  description: '원하는 습관을 만들고, 실천할 때마다 해냈어요를 눌러 보세요. 매일의 기록이 홈에서 한 칸씩 쌓여요.',
+  description: '원하는 습관을 만들고, 실천할 때마다 해냈어요를 눌러 보세요. 매일의 기록이 홈에 쌓이고, 첫 실천으로 첫 걸음 배지를 받아요.',
 };
 
 export const HABIT_CATEGORIES = [
