@@ -52,11 +52,12 @@ function AppContent() {
   const [archiveYear, setArchiveYear] = useState(year);
   const [overviewPeriod, setOverviewPeriod] = useState<RatePeriod>('all');
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
+  const [practiceEntrance, setPracticeEntrance] = useState<{ id: number; habitId: number; calendar: boolean; timeline: boolean }>();
   const [editEntryId, setEditEntryId] = useState<number>();
   const feedbackKey = useRef(0);
   const launchTarget = useRef<React.ComponentRef<typeof View>>(null);
   const launchInert = useWebInert(launchVisible);
-  const { habits, active, archived, records, entries, entriesByHabit, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move } = useHabitData();
+  const { habits, active, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move } = useHabitData();
   const { today, permission, reminderSyncFailed, reminderScheduleFailures, refreshPermission, syncReminders } = useReminderLifecycle();
   const reduceMotion = useReducedMotion();
   const { isDark, palette: c, preference: themePreference, restoreTheme, selectTheme, toggleTheme } = useThemeTransition(reduceMotion);
@@ -67,10 +68,17 @@ function AppContent() {
   const selectedRecords = selected ? records[selected.id] ?? EMPTY_RECORDS : EMPTY_RECORDS;
   const calendarHabits = selected && isArchived(selected) ? archived : active;
   const editingEntry = editEntryId === undefined ? undefined : entries.find(entry => entry.id === editEntryId);
+  const editingHabit = editingEntry && habits.find(habit => habit.id === editingEntry.habitId);
   const ads = useAdMob(onboarded === true && !preview);
 
   const finishLaunch = useCallback(() => setLaunchVisible(false), []);
   const clearFeedback = useCallback((key: number) => setFeedback(current => current?.key === key ? undefined : current), []);
+  const finishCalendarEntrance = useCallback((id: number) => {
+    setPracticeEntrance(current => current?.id === id ? { ...current, calendar: false } : current);
+  }, []);
+  const finishTimelineEntrance = useCallback((id: number) => {
+    setPracticeEntrance(current => current?.id === id ? { ...current, timeline: false } : current);
+  }, []);
   const push = (next: Screen) => { setMenuOpen(false); setNotice(''); setFeedback(undefined); setRoutes(current => [...current, next]); };
   const goHome = () => { setMenuOpen(false); setNotice(''); setFeedback(undefined); setRoutes([HOME]); };
   const back = useCallback(() => {
@@ -103,8 +111,12 @@ function AppContent() {
     try {
       const result = await changeTodayPractice(id, date, localPracticeTime(new Date()), change);
       if (!result.days.length) return;
+      if (result.entry) setPracticeEntrance({ id: result.entry.id, habitId: id, calendar: true, timeline: true });
+      if (result.removedId !== undefined) {
+        setPracticeEntrance(current => current?.id === result.removedId ? undefined : current);
+      }
       updatePractice(result);
-      setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count, entryId: result.entry?.id,
+      setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count,
         kind: change === 1 ? 'recorded' : 'cancelled' });
     } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
   }
@@ -152,8 +164,9 @@ function AppContent() {
       onOpen={(id, initialDate) => push({ type: 'calendar', id, initialDate })} onCreate={() => push({ type: 'create' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />
-    : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} records={records}
-      entries={entries} today={today} onEdit={setEditEntryId} />
+    : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
+      entries={entries} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}
+      reduceMotion={reduceMotion} onEntered={finishTimelineEntrance} onEdit={setEditEntryId} />
     : screen.type === 'settings' ? <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, () => setNotice('화면 모드를 저장하지 못했어요.'))}
       permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
       onPreview={() => push({ type: 'preview' })} onSeed={SHOW_DEMO ? async () => { await seedDemoData(localDateKey()); await load(); } : undefined}
@@ -170,8 +183,9 @@ function AppContent() {
       }}>
       {calendarHabits.map(habit => <HabitCalendar key={habit.id} c={c} isDark={isDark} habit={habit} records={records[habit.id] ?? EMPTY_RECORDS}
         today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
-        entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES}
-        newEntryId={feedback?.habitId === habit.id ? feedback.entryId : undefined} reduceMotion={reduceMotion} onEdit={setEditEntryId}
+        entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES} entryOrdinals={entryOrdinals}
+        newEntryId={practiceEntrance?.calendar && habit.id === selected.id && habit.id === practiceEntrance.habitId ? practiceEntrance.id : undefined}
+        reduceMotion={reduceMotion} onEntered={finishCalendarEntrance} onEdit={setEditEntryId}
         onRecord={change => void record(habit.id, today, change)} onDetails={() => push({ type: 'detail', id: habit.id })} />)}
     </HabitPager>
     : screen.type === 'detail' && selected ? <HabitDetails key={selected.id} c={c} isDark={isDark} habit={selected} records={selectedRecords} today={today}
@@ -210,7 +224,8 @@ function AppContent() {
     </BlurTargetView>
     {launchVisible && themeReady && <SplashOverlay ready={initialLoadFinished && width > 0} reduceMotion={reduceMotion}
       blurTarget={launchTarget} dark={isDark} onFinish={finishLaunch} />}
-    {editingEntry && <HabitPracticeEditor key={editingEntry.id} c={c} entry={editingEntry} today={today} dateChangesUsed={dateChangesUsed}
+    {editingEntry && editingHabit && <HabitPracticeEditor key={editingEntry.id} c={c} isDark={isDark} entry={editingEntry}
+      habitStart={editingHabit.startDate} today={today} dateChangesUsed={dateChangesUsed}
       onClose={() => setEditEntryId(undefined)} onSave={async fields => {
         updatePractice(await editHabitPractice(editingEntry.id, fields));
         setEditEntryId(undefined);

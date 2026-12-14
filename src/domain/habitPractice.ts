@@ -66,6 +66,18 @@ export function applyPracticeDays(records: DayRecord[], changed: DayRecord[]) {
   return [...records.filter(day => !dates.has(day.date)), ...changed.filter(day => day.count > 0)];
 }
 
+export function practiceEntryOrdinals(entries: readonly HabitPractice[]) {
+  const counts = new Map<string, number>();
+  const positions = new Map<number, number>();
+  for (const entry of [...entries].sort((a, b) => a.id - b.id)) {
+    const key = entry.habitId + ':' + entry.date;
+    const ordinal = (counts.get(key) ?? 0) + 1;
+    counts.set(key, ordinal);
+    positions.set(entry.id, ordinal);
+  }
+  return positions;
+}
+
 export function comparePracticeNewest(a: HabitPractice, b: HabitPractice) {
   return b.date.localeCompare(a.date) || b.time.localeCompare(a.time) || b.id - a.id;
 }

@@ -12,9 +12,10 @@ function shiftMonth(month: string, offset: number) {
   return new Date(Date.UTC(year, number - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
-export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, newEntryId, reduceMotion, onEdit, onRecord, onDetails }: {
+export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, entryOrdinals, newEntryId, reduceMotion, onEntered, onEdit, onRecord, onDetails }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
-  entries: HabitPractice[]; newEntryId?: number; reduceMotion: boolean; onEdit: (id: number) => void;
+  entries: HabitPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
+  onEntered: (id: number) => void; onEdit: (id: number) => void;
   onRecord: (change: 1 | -1) => void; onDetails: () => void;
 }) {
   const [selected, setSelected] = useState(initialDate);
@@ -117,8 +118,8 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     contentContainerStyle={[styles.body, { gap: 0 }]} ListHeaderComponent={header}
     ItemSeparatorComponent={() => <View style={s.separator} />}
     ListEmptyComponent={<Text style={[styles.caption, { color: theme.muted }]}>해냈어요를 누르면 시간과 함께 한 줄 메모를 남길 수 있어요.</Text>}
-    renderItem={({ item }) => <HabitPracticeRow c={theme} entry={item} count={counts.get(item.date) ?? 1} today={today}
-      animate={item.id === newEntryId} reduceMotion={reduceMotion} onEdit={onEdit} />} />;
+    renderItem={({ item }) => <HabitPracticeRow c={theme} entry={item} ordinal={entryOrdinals.get(item.id) ?? 1} today={today}
+      animate={item.id === newEntryId} reduceMotion={reduceMotion} onEntered={onEntered} onEdit={onEdit} />} />;
 }
 
 const s = StyleSheet.create({

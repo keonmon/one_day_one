@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { getHabitOrder, getPrimaryHabitId, getPracticeDateChangesUsed, listAllRecords, listHabits, listPracticeEntries, setHabitOrder, setPrimaryHabitId } from '../data/database';
 import { isArchived, type DayRecord, type Habit } from '../domain/challenge';
-import { applyPracticeDays, comparePracticeNewest, type HabitPractice, type PracticeChange } from '../domain/habitPractice';
+import { applyPracticeDays, comparePracticeNewest, practiceEntryOrdinals, type HabitPractice, type PracticeChange } from '../domain/habitPractice';
 
 export function useHabitData() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -9,6 +9,7 @@ export function useHabitData() {
     records: {}, entries: [], dateChangesUsed: 0,
   });
   const { records, entries, dateChangesUsed } = practice;
+  const entryOrdinals = useMemo(() => practiceEntryOrdinals(entries), [entries]);
   const entriesByHabit = useMemo(() => {
     const result = new Map<number, HabitPractice[]>();
     for (const entry of entries) {
@@ -83,5 +84,5 @@ export function useHabitData() {
     setOrder(next);
   }
 
-  return { habits: sorted, active: activeOrdered, archived, records, entries, entriesByHabit, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move };
+  return { habits: sorted, active: activeOrdered, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move };
 }

@@ -1,31 +1,37 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Easing, FlatList, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Easing, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { DayRecord, Habit } from '../domain/challenge';
-import { FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH, type HabitPractice, type PracticeFields } from '../domain/habitPractice';
-import { dayTextColor, habitPalette, practiceShade } from './HabitVisuals';
+import type { Habit } from '../domain/challenge';
+import { DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH, type HabitPractice, type PracticeFields } from '../domain/habitPractice';
+import { blend, dayTextColor, habitPalette } from './HabitVisuals';
 import { Icon } from './Icon';
+import PracticeDateTimePicker from './PracticeDateTimePicker';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
-export function HabitPracticeRow({ c, entry, count, today, title, animate = false, reduceMotion = false, onEdit }: {
-  c: Palette; entry: HabitPractice; count: number; today: string; title?: string;
-  animate?: boolean; reduceMotion?: boolean; onEdit: (id: number) => void;
+export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = false, reduceMotion = false, onEntered, onEdit }: {
+  c: Palette; entry: HabitPractice; ordinal: number; today: string; title?: string;
+  animate?: boolean; reduceMotion?: boolean; onEntered: (id: number) => void; onEdit: (id: number) => void;
 }) {
   const [entered, setEntered] = useState(!animate || reduceMotion);
   const [height, setHeight] = useState(0);
   const progress = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     if (entered || reduceMotion || !height) return;
     const animation = Animated.timing(progress, {
-      toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: false, isInteraction: false,
+      toValue: 1, duration: 620, easing: Easing.bezier(0.2, 0.52, 0.27, 1), useNativeDriver: false, isInteraction: false,
     });
     animation.start(({ finished }) => { if (finished) setEntered(true); });
     return () => animation.stop();
   }, [entered, height, progress, reduceMotion]);
 
-  const background = practiceShade(c, count);
+  useEffect(() => {
+    if (animate && (entered || reduceMotion)) onEntered(entry.id);
+  }, [animate, entered, entry.id, onEntered, reduceMotion]);
+
+  const background = blend(c.surface, c.accent, 0.94 - 0.57 * 0.76 ** (ordinal - 1));
   const ink = dayTextColor(background);
   const date = entry.date === today ? '오늘' : entry.date;
   const time = entry.time.slice(0, 5);
@@ -46,20 +52,21 @@ export function HabitPracticeRow({ c, entry, count, today, title, animate = fals
   </ActionPressable>;
   if (entered || reduceMotion) return row;
   return <Animated.View style={[s.entering, {
-    opacity: progress, height: progress.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
+    height: progress.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
   }]}>
-    <View style={s.measure} onLayout={event => setHeight(event.nativeEvent.layout.height)}>{row}</View>
+    <Animated.View style={[s.measure, {
+      opacity: progress.interpolate({ inputRange: [0, 0.08, 0.93, 1], outputRange: [0, 0, 1, 1] }),
+      transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
+    }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>{row}</Animated.View>
   </Animated.View>;
 }
 
-export function HabitPracticeTimeline({ c, isDark, habits, entries, records, today, onEdit }: {
-  c: Palette; isDark: boolean; habits: Habit[]; entries: HabitPractice[]; records: Record<number, DayRecord[]>;
-  today: string; onEdit: (id: number) => void;
+export function HabitPracticeTimeline({ c, isDark, habits, entries, entryOrdinals, today, newEntryId, reduceMotion, onEntered, onEdit }: {
+  c: Palette; isDark: boolean; habits: Habit[]; entries: HabitPractice[]; entryOrdinals: ReadonlyMap<number, number>;
+  today: string; newEntryId?: number; reduceMotion: boolean; onEntered: (id: number) => void; onEdit: (id: number) => void;
 }) {
   const [filter, setFilter] = useState<number>();
   const byId = useMemo(() => new Map(habits.map(habit => [habit.id, habit])), [habits]);
-  const counts = useMemo(() => new Map(Object.entries(records).map(([id, days]) =>
-    [Number(id), new Map(days.map(day => [day.date, day.count]))])), [records]);
   const visible = useMemo(() => entries.filter(entry => filter === undefined || entry.habitId === filter), [entries, filter]);
   return <FlatList data={visible} keyExtractor={entry => String(entry.id)} contentContainerStyle={[styles.body, s.timeline]}
     ItemSeparatorComponent={() => <View style={s.separator} />}
@@ -77,19 +84,20 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, records, tod
       const habit = byId.get(item.habitId);
       if (!habit) return null;
       return <HabitPracticeRow c={habitPalette(c, isDark, habit.color)} entry={item} today={today} title={habit.title}
-        count={counts.get(item.habitId)?.get(item.date) ?? 1} onEdit={onEdit} />;
+        ordinal={entryOrdinals.get(item.id) ?? 1} animate={item.id === newEntryId} reduceMotion={reduceMotion}
+        onEntered={onEntered} onEdit={onEdit} />;
     }} />;
 }
 
-export function HabitPracticeEditor({ c, entry, today, dateChangesUsed, onClose, onSave }: {
-  c: Palette; entry: HabitPractice; today: string; dateChangesUsed: number;
+export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateChangesUsed, onClose, onSave }: {
+  c: Palette; isDark: boolean; entry: HabitPractice; habitStart: string; today: string; dateChangesUsed: number;
   onClose: () => void; onSave: (draft: PracticeFields) => Promise<void>;
 }) {
   const originalTime = entry.time.slice(0, 5);
   const [date, setDate] = useState(entry.date);
   const [time, setTime] = useState(originalTime);
   const [note, setNote] = useState(entry.note);
-  const [changeDate, setChangeDate] = useState(false);
+  const [picker, setPicker] = useState<'date' | 'time'>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const locked = useRef(false);
@@ -101,12 +109,21 @@ export function HabitPracticeEditor({ c, entry, today, dateChangesUsed, onClose,
     locked.current = true;
     setBusy(true);
     setError('');
-    try { await onSave({ date, time: time.trim() === originalTime ? entry.time : time, note }); }
+    try { await onSave({ date, time: time === originalTime ? entry.time : time, note }); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '메모를 저장하지 못했어요.'); }
     finally { locked.current = false; setBusy(false); }
   }
 
-  return <Modal transparent visible animationType="fade" onRequestClose={() => { if (!locked.current) onClose(); }}>
+  function openPicker(mode: 'date' | 'time') {
+    Keyboard.dismiss();
+    setError('');
+    setPicker(mode);
+  }
+
+  return <Modal transparent visible animationType="fade" onRequestClose={() => {
+    if (picker) setPicker(undefined);
+    else if (!locked.current) onClose();
+  }}>
     <SafeAreaView style={[s.overlay, { backgroundColor: c.overlay }]}>
       <KeyboardAvoidingView style={s.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.dialogBody}>
@@ -115,27 +132,32 @@ export function HabitPracticeEditor({ c, entry, today, dateChangesUsed, onClose,
             <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
             <TextInput accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
               maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
-            <Text style={[styles.caption, { color: c.muted }]}>실천 시간 · 24시간제 HH:MM</Text>
-            <TextInput accessibilityLabel="실천 시간" editable={!busy} value={time} onChangeText={value => { setTime(value); setError(''); }}
-              placeholder="08:30" placeholderTextColor={c.muted} maxLength={5} style={field} />
             <View style={styles.row}>
-              <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 날짜 · {entry.date}</Text>
-              {remaining > 0 && <Button c={c} label={changeDate ? '날짜 유지' : '날짜 변경'} disabled={busy} onPress={() => {
-                if (changeDate) setDate(entry.date);
-                setChangeDate(value => !value);
-                setError('');
-              }} />}
+              <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 시간 · {time}</Text>
+              <Button c={c} label="시간 변경" icon="clock" disabled={busy || Boolean(picker)} onPress={() => openPicker('time')} />
             </View>
-            {changeDate && remaining > 0 && <TextInput accessibilityLabel="변경할 실천 날짜" editable={!busy}
-              value={date} onChangeText={value => { setDate(value); setError(''); }} placeholder={today}
-              placeholderTextColor={c.muted} maxLength={10} style={field} />}
+            <View style={styles.row}>
+              <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 날짜 · {date}</Text>
+              {remaining > 0 && <Button c={c} label="날짜 변경" icon="calendar" disabled={busy || Boolean(picker)}
+                onPress={() => openPicker('date')} />}
+            </View>
+            {picker && <PracticeDateTimePicker key={picker} c={c} isDark={isDark} mode={picker}
+              value={picker === 'date' ? date : time} minimumDate={habitStart} maximumDate={today}
+              onConfirm={value => {
+                if (picker === 'date') setDate(value);
+                else setTime(value);
+                setPicker(undefined);
+              }}
+              onCancel={() => setPicker(undefined)} onError={() => {
+                setPicker(undefined);
+                setError('기기 선택기를 열지 못했어요. 다시 시도해 주세요.');
+              }} />}
             <Text style={[styles.caption, { color: c.muted }]}>{remaining > 0
-              ? `무료 날짜 변경 ${remaining}회 남음 · YYYY-MM-DD`
-              : '무료 날짜 변경 10회를 모두 사용했어요. 추가 변경은 유료 기능 연결 후 이용할 수 있어요.'}</Text>
+              ? `무료 날짜 변경 ${remaining}회 남음` : DATE_CHANGE_LIMIT_MESSAGE}</Text>
             {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
             <View style={styles.wrap}>
-              <Button c={c} label="닫기" onPress={onClose} disabled={busy} />
-              <Button c={c} label="저장" tone="primary" onPress={() => void save()} disabled={busy} style={s.save} />
+              <Button c={c} label="닫기" onPress={onClose} disabled={busy || Boolean(picker)} />
+              <Button c={c} label="저장" tone="primary" onPress={() => void save()} disabled={busy || Boolean(picker)} style={s.save} />
             </View>
           </Panel>
         </ScrollView>

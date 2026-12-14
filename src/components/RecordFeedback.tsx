@@ -4,7 +4,7 @@ import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics
 import { Icon } from './Icon';
 import { confettiBurstTimes, RecordConfetti } from './RecordConfetti';
 
-export type SavedRecordFeedback = { key: number; habitId: number; date: string; count: number; kind: 'recorded' | 'cancelled'; entryId?: number };
+export type SavedRecordFeedback = { key: number; habitId: number; date: string; count: number; kind: 'recorded' | 'cancelled' };
 type FeedbackArea = { width: number; height: number };
 
 const heartColors = ['#ed769f', '#e35c91', '#f19bb2', '#b36ab5', '#ffabc0'];
