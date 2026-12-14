@@ -28,6 +28,13 @@ jobs:
         shell: bash
         run: bash .github/scripts/android-signing-check.sh
       - uses: ./.github/actions/prepare-android
+      - name: Cache Preview Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: preview-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'pnpm-lock.yaml') }}
       - name: Build and verify signed file
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

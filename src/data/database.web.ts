@@ -222,6 +222,21 @@ export async function editHabitPractice(entryId: number, draft: PracticeFields):
   return { habitId: habit.id, days, entry, dateChangesUsed };
 }
 
+export async function deleteHabitPractice(entryId: number): Promise<PracticeChange> {
+  const data = store();
+  const entry = data.entries.find(item => item.id === entryId);
+  if (!entry) throw new Error('삭제할 실천 기록을 찾지 못했어요.');
+  const { habitId, date } = entry;
+  const records = data.records[habitId] ?? [];
+  const count = updatePracticeCount(records.find(day => day.date === date)?.count ?? 0, -1);
+  const days = [{ date, count }];
+  persist({
+    ...data, records: { ...data.records, [habitId]: applyPracticeDays(records, days) },
+    entries: data.entries.filter(item => item.id !== entryId),
+  });
+  return { habitId, days, removedId: entryId };
+}
+
 export async function setHabitArchived(id: number, archived: boolean) {
   const data = store();
   const habit = data.challenges.find(item => item.id === id);

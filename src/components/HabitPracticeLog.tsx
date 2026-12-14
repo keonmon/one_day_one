@@ -34,12 +34,13 @@ export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = fa
   const intensity = 0.94 - 0.57 * 0.76 ** (ordinal - 1);
   const marker = blend(c.surface, c.accent, intensity);
   const tint = blend(c.surface, c.accent, 0.07 + intensity * 0.1);
-  const backgroundImage = 'linear-gradient(90deg, ' + tint + ', ' + c.surface + ' 64%)';
+  const leadingTint = blend(c.surface, c.accent, 0.19 + intensity * 0.34);
+  const backgroundImage = `linear-gradient(90deg, ${leadingTint} 0px, ${tint} 22px, ${c.surface} 84%)`;
   const secondaryInk = blend(c.ink, c.muted, 0.82);
   const date = entry.date === today ? '오늘' : entry.date;
   const time = entry.time.slice(0, 5);
   const row = <ActionPressable accessibilityRole="button"
-    accessibilityLabel={[title, date, time, entry.note || '한 줄 메모 남기기'].filter(Boolean).join(', ')}
+    accessibilityLabel={[title, date, time, `이날 ${ordinal}번째 실천`, entry.note || '한 줄 메모 남기기'].filter(Boolean).join(', ')}
     onPress={() => onEdit(entry.id)} style={[s.entry, { backgroundColor: c.surface, borderColor: c.line, backgroundImage }]}>
     <View pointerEvents="none" aria-hidden style={[s.entryMarker, { backgroundColor: marker }]} />
     <View style={s.when}>
@@ -52,6 +53,7 @@ export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = fa
         {entry.note || '한 줄 메모 남기기'}
       </Text>
     </View>
+    <Text style={[styles.caption, { color: secondaryInk }]}>{ordinal}번째</Text>
     <Icon name="edit" color={secondaryInk} size={16} />
   </ActionPressable>;
   if (entered || reduceMotion) return row;
@@ -93,9 +95,9 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, entryOrdinal
     }} />;
 }
 
-export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateChangesUsed, onClose, onSave }: {
+export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateChangesUsed, onClose, onSave, onDelete }: {
   c: Palette; isDark: boolean; entry: HabitPractice; habitStart: string; today: string; dateChangesUsed: number;
-  onClose: () => void; onSave: (draft: PracticeFields) => Promise<void>;
+  onClose: () => void; onSave: (draft: PracticeFields) => Promise<void>; onDelete: () => Promise<void>;
 }) {
   const originalTime = entry.time.slice(0, 5);
   const [date, setDate] = useState(entry.date);
@@ -103,18 +105,19 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
   const [note, setNote] = useState(entry.note);
   const [picker, setPicker] = useState<'date' | 'time'>();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const locked = useRef(false);
   const remaining = Math.max(0, FREE_DATE_CHANGES - dateChangesUsed);
   const field = [styles.input, { color: c.ink, borderColor: c.line, backgroundColor: c.bg }];
 
-  async function save() {
+  async function submit(action: () => Promise<void>, fallback: string) {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
     setError('');
-    try { await onSave({ date, time: time === originalTime ? entry.time : time, note }); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '메모를 저장하지 못했어요.'); }
+    try { await action(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : fallback); }
     finally { locked.current = false; setBusy(false); }
   }
 
@@ -125,8 +128,10 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
   }
 
   return <Modal transparent visible animationType="fade" onRequestClose={() => {
+    if (locked.current) return;
     if (picker) setPicker(undefined);
-    else if (!locked.current) onClose();
+    else if (confirmDelete) setConfirmDelete(false);
+    else onClose();
   }}>
     <SafeAreaView style={[s.overlay, { backgroundColor: c.overlay }]}>
       <KeyboardAvoidingView style={s.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -159,10 +164,23 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
             <Text style={[styles.caption, { color: c.muted }]}>{remaining > 0
               ? `무료 날짜 변경 ${remaining}회 남음` : DATE_CHANGE_LIMIT_MESSAGE}</Text>
             {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
-            <View style={styles.wrap}>
+            {confirmDelete ? <>
+              <Text style={[styles.bodyText, { color: c.ink }]}>이 실천 기록과 메모를 삭제할까요? 해당 날짜의 실천 횟수가 1회 줄어요.</Text>
+              <View style={styles.wrap}>
+                <Button c={c} label="돌아가기" disabled={busy} onPress={() => { setConfirmDelete(false); setError(''); }} />
+                <Button c={c} label="삭제 확인" tone="danger" disabled={busy}
+                  onPress={() => void submit(onDelete, '실천 기록을 삭제하지 못했어요.')} />
+              </View>
+            </> : <View style={styles.wrap}>
+              <Button c={c} label="삭제" tone="danger" disabled={busy || Boolean(picker)} onPress={() => {
+                Keyboard.dismiss();
+                setError('');
+                setConfirmDelete(true);
+              }} />
               <Button c={c} label="닫기" onPress={onClose} disabled={busy || Boolean(picker)} />
-              <Button c={c} label="저장" tone="primary" onPress={() => void save()} disabled={busy || Boolean(picker)} style={s.save} />
-            </View>
+              <Button c={c} label="저장" tone="primary" disabled={busy || Boolean(picker)} style={s.save}
+                onPress={() => void submit(() => onSave({ date, time: time === originalTime ? entry.time : time, note }), '메모를 저장하지 못했어요.')} />
+            </View>}
           </Panel>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -171,9 +189,9 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
 }
 
 const s = StyleSheet.create({
-  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 15, paddingRight: 12, paddingVertical: 8, minHeight: 52, borderRadius: 12,
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 23, paddingRight: 12, paddingVertical: 8, minHeight: 52, borderRadius: 12,
     borderWidth: 1, overflow: 'hidden' },
-  entryMarker: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+  entryMarker: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
   when: { minWidth: 72 },
   time: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
   memo: { flex: 1, minWidth: 0 },

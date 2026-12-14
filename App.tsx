@@ -3,7 +3,7 @@ import { BlurTargetView } from 'expo-blur';
 import { ActivityIndicator, BackHandler, Modal, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  changeTodayPractice, createHabit, deleteHabit, editHabitPractice, getOnboardingComplete, getThemePreference, seedDemoData,
+  changeTodayPractice, createHabit, deleteHabit, deleteHabitPractice, editHabitPractice, getOnboardingComplete, getThemePreference, seedDemoData,
   setHabitArchived, setHabitColor, setOnboardingComplete,
 } from './src/data/database';
 import { isArchived, localDateKey, type DayRecord, type RatePeriod } from './src/domain/challenge';
@@ -228,6 +228,11 @@ function AppContent() {
       habitStart={editingHabit.startDate} today={today} dateChangesUsed={dateChangesUsed}
       onClose={() => setEditEntryId(undefined)} onSave={async fields => {
         updatePractice(await editHabitPractice(editingEntry.id, fields));
+        setEditEntryId(undefined);
+      }} onDelete={async () => {
+        const result = await deleteHabitPractice(editingEntry.id);
+        updatePractice(result);
+        setPracticeEntrance(current => current?.id === result.removedId ? undefined : current);
         setEditEntryId(undefined);
       }} />}
     {menuOpen && <Modal transparent animationType="fade" visible onRequestClose={() => setMenuOpen(false)}>

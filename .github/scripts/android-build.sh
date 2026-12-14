@@ -35,7 +35,38 @@ else
   output=android/app/build/outputs/bundle/release/app-release.aab
   extension=aab
 fi
-(cd android && ./gradlew --no-daemon -I ../.github/android-signing.init.gradle "$task")
+run_gradle() {
+  (cd android && ./gradlew --no-daemon -I ../.github/android-signing.init.gradle "$task")
+}
+
+run_preview_gradle() (
+  local log delay
+  local -a status
+  log="$(mktemp "$RUNNER_TEMP/onedayone-gradle.XXXXXXXX")"
+  trap 'rm -f -- "$log"' EXIT
+
+  for delay in 15 30 0; do
+    if run_gradle 2>&1 | tee "$log"; then
+      return 0
+    else
+      status=("${PIPESTATUS[@]}")
+    fi
+    if (( status[1] != 0 )); then
+      return "${status[1]}"
+    fi
+    if (( delay == 0 )) || ! grep -Fq "could not resolve plugin artifact 'org.gradle.toolchains.foojay-resolver-convention:" "$log"; then
+      return "${status[0]}"
+    fi
+    echo "::warning::Could not resolve the Foojay Gradle plugin. Retrying in ${delay}s."
+    sleep "$delay"
+  done
+)
+
+if [[ "$ANDROID_BUILD_PROFILE" == preview ]]; then
+  run_preview_gradle
+else
+  run_gradle
+fi
 test -s "$output"
 
 if [[ "$extension" == apk ]]; then

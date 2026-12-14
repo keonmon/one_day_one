@@ -316,6 +316,18 @@ export function editHabitPractice(entryId: number, draft: PracticeFields): Promi
   });
 }
 
+export function deleteHabitPractice(entryId: number): Promise<PracticeChange> {
+  return writeTransaction(async tx => {
+    const entry = await tx.getFirstAsync<HabitPractice>(`SELECT ${PRACTICE_COLUMNS} FROM habit_practice_entries WHERE id=?`, entryId);
+    if (!entry) throw new Error('삭제할 실천 기록을 찾지 못했어요.');
+    const { habitId, date } = entry;
+    const count = updatePracticeCount(await countPractices(tx, habitId, date), -1);
+    await tx.runAsync('DELETE FROM habit_practice_entries WHERE id=?', entryId);
+    await savePracticeCount(tx, habitId, date, count);
+    return { habitId, days: [{ date, count }], removedId: entryId };
+  });
+}
+
 export function setHabitArchived(id: number, archived: boolean) {
   return writeTransaction(async tx => {
     const habit = await getHabitDates(tx, id);
