@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import type { Habit } from '../domain/challenge';
-import { habitPalette } from './HabitVisuals';
+import { habitAccent } from './HabitVisuals';
 import { Icon } from './Icon';
 import { styles, type Palette } from './ui';
 import { useReducedMotion } from './useReducedMotion';
@@ -173,14 +173,13 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
   const first = habits[0]?.id === primaryId ? 1 : 0;
 
   function row(habit: Habit, lifted = false) {
-    const theme = habitPalette(c, isDark, habit.color);
     const pinned = habit.id === primaryId;
-    return <View style={[s.row, { backgroundColor: lifted ? theme.soft : c.surface, borderColor: lifted ? theme.accent : c.line },
+    return <View style={[s.row, { backgroundColor: lifted ? c.soft : c.surface, borderColor: lifted ? c.muted : c.line },
       lifted && s.raised]}>
-      <View style={[s.dot, { backgroundColor: theme.accent }]} />
+      <View style={[s.dot, { backgroundColor: habitAccent(isDark, habit.color) }]} />
       <Text numberOfLines={1} style={[styles.bodyText, s.name, { color: c.ink }]}>{habit.title}</Text>
       {pinned ? <Text style={[styles.caption, { color: c.muted }]}>대표</Text>
-        : <View pointerEvents="none" style={s.handle}><Icon name="grip" color={theme.accent} /></View>}
+        : <View pointerEvents="none" style={s.handle}><Icon name="grip" color={c.muted} /></View>}
     </View>;
   }
 
@@ -226,7 +225,7 @@ const s = StyleSheet.create({
   viewport: { flex: 1, minHeight: 0, overflow: 'hidden' },
   slot: { position: 'absolute', top: 0, left: 4, right: 4, height: STEP, paddingBottom: 8 },
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: 1, paddingLeft: 10, paddingRight: 3 },
-  raised: { elevation: 6, boxShadow: '0 5px 15px rgba(43, 28, 32, 0.22)' },
+  raised: { elevation: 6, boxShadow: '0 5px 15px rgba(0, 0, 0, 0.22)' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   name: { flex: 1, minWidth: 0 },
   handle: { width: 42, alignItems: 'center', justifyContent: 'center' },

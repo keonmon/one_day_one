@@ -16,10 +16,9 @@ const INITIAL_PAGES = 4;
 
 const FALLBACK_HABIT_COLOR = HABIT_COLORS.find(option => option.id === DEFAULT_HABIT_COLOR) ?? HABIT_COLORS[0];
 
-export function habitPalette(c: Palette, isDark: boolean, colorId: HabitColor): Palette {
+export function habitAccent(isDark: boolean, colorId: HabitColor) {
   const color = HABIT_COLORS.find(option => option.id === colorId) ?? FALLBACK_HABIT_COLOR;
-  const accent = isDark ? color.dark : color.light;
-  return { ...c, accent, onAccent: isDark ? '#162121' : '#ffffff', soft: blend(c.surface, accent, isDark ? 0.16 : 0.1) };
+  return isDark ? color.dark : color.light;
 }
 
 export function blend(background: string, accent: string, opacity: number) {
@@ -34,11 +33,11 @@ export function blend(background: string, accent: string, opacity: number) {
   return `#${rgb.join('')}`;
 }
 
-export function practiceShade(c: Palette, count: number) {
-  return blend(c.surface, c.accent, [0.5, 0.65, 0.81, 1][Math.min(count, 4) - 1]);
+export function practiceShade(surface: string, accent: string, count: number) {
+  return blend(surface, accent, [0.5, 0.65, 0.81, 1][Math.min(count, 4) - 1]);
 }
 
-export function emptyDayColor(isDark: boolean) { return isDark ? '#4B4347' : '#E9E4E2'; }
+export function emptyDayColor(isDark: boolean) { return isDark ? '#35363A' : '#E9E9E7'; }
 
 export function dayTextColor(background: string) {
   const rgb = Number.parseInt(background.slice(1), 16);
@@ -56,18 +55,18 @@ export function ColorPicker({ c, isDark, value, onChange, disabled }: {
   return <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="습관 색상">
     {HABIT_COLORS.map(color => {
       const selected = color.id === value;
-      const theme = habitPalette(c, isDark, color.id);
+      const accent = isDark ? color.dark : color.light;
       return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
         accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
-        onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? theme.accent : c.line,
-          backgroundColor: selected ? theme.soft : c.surface }]}>
+        onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? c.muted : c.line,
+          backgroundColor: selected ? c.soft : c.surface }]}>
         <View style={s.sample} aria-hidden>
           {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
-            backgroundColor: count ? practiceShade(theme, count) : emptyDayColor(isDark),
+            backgroundColor: count ? practiceShade(c.surface, accent, count) : emptyDayColor(isDark),
           }]} />)}
         </View>
-        {selected && <View style={[s.sampleCheck, { backgroundColor: theme.accent }]}>
-          <Icon name="check" color={theme.onAccent} size={9} />
+        {selected && <View style={[s.sampleCheck, { backgroundColor: c.ink }]}>
+          <Icon name="check" color={c.surface} size={9} />
         </View>}
         <Text style={[styles.caption, { color: c.ink }]}>{color.label}</Text>
       </ActionPressable>;
@@ -78,6 +77,7 @@ export function ColorPicker({ c, isDark, value, onChange, disabled }: {
 export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDark, habit, records, today, onOpen, onLongPress }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; onOpen: (date: string) => void; onLongPress?: () => void;
 }) {
+  const accent = habitAccent(isDark, habit.color);
   const [loadedPages, setLoadedPages] = useState(INITIAL_PAGES);
   const [visibleYear, setVisibleYear] = useState(today.slice(0, 4));
   const viewport = useRef(0);
@@ -98,7 +98,7 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
 
   return <View style={s.graph}>
     <View style={s.dayLabels}>
-      <Text testID="habit-graph-year" accessibilityLabel={`${visibleYear}년 기록`} style={[s.yearLabel, { color: c.accent }]}>{visibleYear}</Text>
+      <Text testID="habit-graph-year" accessibilityLabel={`${visibleYear}년 기록`} style={[s.yearLabel, { color: c.ink }]}>{visibleYear}</Text>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.week}>
         {WEEKDAYS.map(day => <Text key={day} style={[s.axis, { color: c.muted }]}>{day}</Text>)}
       </View>
@@ -130,7 +130,7 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
               <View style={s.week}>{dates.map(date => {
                 const count = counts.get(date);
                 const color = date < habit.startDate || date > today ? 'transparent'
-                  : count ? practiceShade(c, count) : isPausedOn(habit, date) ? 'transparent' : emptyDayColor(isDark);
+                  : count ? practiceShade(c.surface, accent, count) : isPausedOn(habit, date) ? 'transparent' : emptyDayColor(isDark);
                 return <View key={date} style={[s.cell, { backgroundColor: color }]} />;
               })}</View>
             </View>;

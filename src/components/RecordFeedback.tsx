@@ -3,6 +3,7 @@ import { Animated, AppState, Easing, Platform, StyleSheet, Text, View, type View
 import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics';
 import { Icon } from './Icon';
 import { confettiBurstTimes, RecordConfetti } from './RecordConfetti';
+import type { Palette } from './ui';
 
 export type SavedRecordFeedback = { key: number; habitId: number; date: string; count: number; kind: 'recorded' | 'cancelled' };
 type FeedbackArea = { width: number; height: number };
@@ -45,13 +46,15 @@ function FloatingHearts({ progress, area }: { progress: Animated.Value; area: Fe
   </View>;
 }
 
-export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
-  feedback: SavedRecordFeedback; reduceMotion: boolean; onFinish: (key: number) => void;
+export function RecordFeedback({ c, feedback, reduceMotion, onFinish }: {
+  c: Palette; feedback: SavedRecordFeedback; reduceMotion: boolean; onFinish: (key: number) => void;
 }) {
   const progress = useRef(new Animated.Value(reduceMotion ? 0.5 : 0)).current;
   const [area, setArea] = useState<FeedbackArea>();
   const hasArea = Boolean(area?.width && area.height);
   const cancelled = feedback.kind === 'cancelled';
+  const backgroundColor = cancelled ? c.dangerSoft : c.accent;
+  const color = cancelled ? c.danger : c.onAccent;
   const repeat = !cancelled && feedback.count > 1;
   const duration = cancelled ? 3100 : repeat ? 1750 : 2700;
 
@@ -80,9 +83,9 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
       ? <FloatingHearts progress={progress} area={area} />
       : <RecordConfetti progress={progress} area={area} durationMs={duration} repeat={repeat} />)}
     <View style={s.position}>
-      <Animated.View style={[s.card, cancelled && s.cancelledCard, { opacity }]}>
-        <Icon name={cancelled ? 'heart' : 'check'} color="#fff8ff" size={22} />
-        <Text accessibilityLiveRegion="polite" style={s.title}>
+      <Animated.View style={[s.card, { opacity, backgroundColor }]}>
+        <Icon name={cancelled ? 'heart' : 'check'} color={color} size={22} />
+        <Text accessibilityLiveRegion="polite" style={[s.title, { color }]}>
           {cancelled ? '실천 1회를 취소했어요.'
             : repeat ? `오늘 ${feedback.count.toLocaleString('ko-KR')}번째 실천도 기록했어요.` : '오늘의 첫 실천을 기록했어요.'}
         </Text>
@@ -94,11 +97,10 @@ export function RecordFeedback({ feedback, reduceMotion, onFinish }: {
 const s = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFill, zIndex: 5, overflow: 'hidden' },
   backdrop: { position: 'absolute', top: '28%', bottom: '22%', left: 0, right: 0,
-    backgroundImage: 'linear-gradient(180deg, transparent, #2a17285e 29%, #2a17285e 71%, transparent)' },
+    backgroundImage: 'linear-gradient(180deg, transparent, #17181B5E 29%, #17181B5E 71%, transparent)' },
   particle: { position: 'absolute', bottom: 0 },
   position: { position: 'absolute', top: '43%', left: 16, right: 16, alignItems: 'center' },
   card: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderRadius: 18,
-    borderWidth: 1, borderColor: '#ffffff70', backgroundColor: '#563167', elevation: 6 },
-  cancelledCard: { backgroundColor: '#754557' },
-  title: { flexShrink: 1, color: '#fffaff', fontSize: 15, fontWeight: '800' },
+    borderWidth: 1, borderColor: '#FFFFFF70', elevation: 6 },
+  title: { flexShrink: 1, fontSize: 15, fontWeight: '800' },
 });

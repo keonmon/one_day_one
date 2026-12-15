@@ -3,17 +3,17 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View, type PressablePr
 import { Icon, type IconName } from './Icon';
 
 export const light = {
-  bg: '#fbf4ec', surface: '#fffaf5', ink: '#3c2927', muted: '#74605a',
-  line: '#e8d8ce', accent: '#8c4638', soft: '#f4e2d8', onAccent: '#fffaf5',
-  danger: '#874156', dangerSoft: '#f8e5eb', gradientStart: '#f9dfcc', gradientEnd: '#eee0ed',
-  success: '#754b78', onSuccess: '#fff8ff', overlay: '#39231c66', scrollShade: 'rgba(203,137,110,0.46)',
+  bg: '#F7F7F5', surface: '#FFFFFF', ink: '#222326', muted: '#616267',
+  line: '#E5E5E3', accent: '#2254B8', soft: '#EFEFED', onAccent: '#FFFFFF',
+  danger: '#874156', dangerSoft: '#F8E5EB',
+  success: '#754b78', onSuccess: '#fff8ff', overlay: '#22232666', scrollShade: 'rgba(34,35,38,0.24)',
   primaryStar: '#ac7209', onAccentStar: '#ffe08a',
 };
 export const dark: typeof light = {
-  bg: '#251d21', surface: '#32272a', ink: '#f6e9e5', muted: '#c8afa6',
-  line: '#584246', accent: '#f4b7a3', soft: '#4d3335', onAccent: '#412923',
-  danger: '#ffc2d0', dangerSoft: '#51363f', gradientStart: '#4a302c', gradientEnd: '#403044',
-  success: '#d7abd9', onSuccess: '#39213d', overlay: '#180f15aa', scrollShade: 'rgba(158,94,111,0.48)',
+  bg: '#17181B', surface: '#222328', ink: '#F0F0F2', muted: '#B7B8C0',
+  line: '#36373D', accent: '#9AB9FF', soft: '#2D2E34', onAccent: '#172649',
+  danger: '#FFC2D0', dangerSoft: '#51363F',
+  success: '#d7abd9', onSuccess: '#39213d', overlay: '#101114AA', scrollShade: 'rgba(0,0,0,0.46)',
   primaryStar: '#ffd46a', onAccentStar: '#684100',
 };
 export type Palette = typeof light;
@@ -48,19 +48,20 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
   disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
   icon?: IconName; iconSize?: number; onLongPress?: () => void; selected?: boolean; pressed?: boolean;
 }) {
-  const color = tone === 'primary' ? c.onAccent : tone === 'danger' ? c.danger : c.accent;
+  const color = tone === 'primary' ? c.onAccent : tone === 'danger' ? c.danger : c.ink;
+  const isSelected = pressed ?? selected;
   const trailing = icon === 'chevron-right';
   return (
     <ActionPressable
       accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: pressed ?? selected, disabled }}
+      accessibilityState={{ selected: isSelected, disabled }}
       {...(Platform.OS === 'web' ? { 'aria-pressed': pressed } : {})}
       aria-selected={selected} disabled={disabled} onPress={onPress} onLongPress={onLongPress}
       style={[
         styles.button,
         !label && icon ? styles.iconButton : null,
         label && trailing ? styles.trailingButton : null,
-        tone === 'outline' ? { backgroundColor: c.surface, borderWidth: 1, borderColor: c.accent }
+        tone === 'outline' ? { backgroundColor: isSelected ? c.soft : c.surface, borderWidth: 1, borderColor: isSelected ? c.muted : c.line }
           : { backgroundColor: tone === 'primary' ? c.accent : tone === 'danger' ? c.dangerSoft : c.soft },
         style,
       ]}
@@ -74,14 +75,6 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
 
 export function Panel({ c, children, style }: React.PropsWithChildren<{ c: Palette; style?: StyleProp<ViewStyle> }>) {
   return <View style={[styles.panel, { borderColor: c.line, backgroundColor: c.surface }, style]}>{children}</View>;
-}
-
-export function WarmPanel({ c, children, style }: React.PropsWithChildren<{ c: Palette; style?: StyleProp<ViewStyle> }>) {
-  return (
-    <Panel c={c} style={[{ backgroundColor: c.soft, backgroundImage: `linear-gradient(135deg, ${c.gradientStart}, ${c.gradientEnd})` }, style]}>
-      {children}
-    </Panel>
-  );
 }
 
 export function ThemeToggle({ c, isDark, reduceMotion, onPress }: {
@@ -105,7 +98,7 @@ export function ThemeToggle({ c, isDark, reduceMotion, onPress }: {
           <ThemeGlyph kind="moon" color={c.muted} backdrop={c.soft} />
         </View>
         <Animated.View style={[styles.themeThumb, { backgroundColor: c.surface, borderColor: c.line, transform: [{ translateX: shift }] }]}>
-          <ThemeGlyph kind={isDark ? 'moon' : 'sun'} color={c.accent} backdrop={c.surface} />
+          <ThemeGlyph kind={isDark ? 'moon' : 'sun'} color={c.ink} backdrop={c.surface} />
         </Animated.View>
       </View>
     </ActionPressable>
@@ -135,7 +128,7 @@ export const styles = StyleSheet.create({
   button: { minHeight: 48, minWidth: 48, borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
   trailingButton: { justifyContent: 'space-between', gap: 8 },
   iconButton: { width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0 },
-  pressGlow: { ...StyleSheet.absoluteFill, backgroundColor: '#fff8ef', zIndex: 1 },
+  pressGlow: { ...StyleSheet.absoluteFill, backgroundColor: '#FFFFFF', zIndex: 1 },
   buttonText: { fontSize: 13, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.9 },
   section: { fontSize: 16, fontWeight: '800' },

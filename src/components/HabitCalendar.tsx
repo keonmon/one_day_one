@@ -4,7 +4,7 @@ import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayInde
 import { earnedHabitBadges } from '../domain/habitBadges';
 import type { HabitPractice } from '../domain/habitPractice';
 import { HabitPracticeRow, PRACTICE_ROW_GAP, PRACTICE_ROW_MIN_HEIGHT, practiceRowsWithExits, type ExitingPractice } from './HabitPracticeLog';
-import { dayTextColor, emptyDayColor, habitPalette, practiceShade, WEEKDAYS } from './HabitVisuals';
+import { dayTextColor, emptyDayColor, habitAccent, practiceShade, WEEKDAYS } from './HabitVisuals';
 import { HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
@@ -39,7 +39,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const scrollEntryId = scrollExitId ?? newEntryId;
   const scrollKey = scrollExitId !== undefined ? `exit:${scrollExitId}` : `enter:${newEntryId}`;
   const scrollIndex = scrollEntryId === undefined ? -1 : rows.findIndex(entry => entry.id === scrollEntryId);
-  const theme = habitPalette(c, isDark, habit.color);
+  const accent = habitAccent(isDark, habit.color);
   const counts = useMemo(() => new Map(records.map(record => [record.date, record.count])), [records]);
   const stats = useMemo(() => habitStats(habit, records, today), [habit, records, today]);
   const monthFirst = `${month}-01`;
@@ -109,37 +109,38 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   }
 
   const header = <View style={s.header}>
-    <Panel c={theme} style={{ borderColor: theme.accent }}>
+    <Panel c={c}>
       <View style={s.titleRow}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.ink, flex: 1 }]}>{habit.title}</Text>
-        <Button c={theme} label="상세" icon="settings" onPress={onDetails} />
+        <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{habit.title}</Text>
+        <Button c={c} label="상세" icon="settings" onPress={onDetails} />
       </View>
-      <Text style={[styles.caption, { color: theme.muted }]}>{habit.startDate} 시작{isArchived(habit) ? ' · 보관 중' : ''}</Text>
-      <Text style={[styles.bodyText, { color: theme.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
-      <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
+      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{isArchived(habit) ? ' · 보관 중' : ''}</Text>
+      <Text style={[styles.bodyText, { color: c.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
+      <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       <ActionPressable accessibilityRole="button" onPress={() => setShowBadges(true)} style={s.badgeLink}>
-        <Text style={[styles.buttonText, { color: theme.accent }]}>배지: {earnedHabitBadges(stats).length}개</Text>
+        <Text style={[styles.buttonText, { color: c.ink }]}>배지: {earnedHabitBadges(stats).length}개</Text>
       </ActionPressable>
     </Panel>
-    <Panel c={theme}>
+    <Panel c={c}>
       <View style={s.titleRow}>
-        <Text accessibilityLiveRegion="polite" style={[styles.section, { color: theme.ink, flex: 1 }]}>{selected === today ? '오늘' : selected} · {statusText}</Text>
-        {selected === today && entries.length > 0 && <Button c={theme} label="메모 보기" icon="edit"
+        <Text accessibilityLiveRegion="polite" style={[styles.section, { color: c.ink, flex: 1 }]}>{selected === today ? '오늘' : selected} · {statusText}</Text>
+        {selected === today && entries.length > 0 && <Button c={c} label="메모 보기" icon="edit"
           onPress={() => list.current?.scrollToOffset({ offset: memoOffset.current, animated: !reduceMotion })} />}
-        {selected !== today && <Button c={theme} label="오늘 보기" onPress={() => { setMonth(today.slice(0, 7)); setSelected(today); }} />}
+        {selected !== today && <Button c={c} label="오늘 보기" onPress={() => { setMonth(today.slice(0, 7)); setSelected(today); }} />}
       </View>
       {canWrite && <View style={styles.wrap}>
-        <Button c={theme} label="해냈어요" icon="check" tone="primary" onPress={onRecord} style={{ flex: 1 }} />
-        {selectedCount > 0 && <Button c={theme} label="1회 취소" icon="minus-circle" onPress={onCancelRecord} />}
+        <Button c={{ ...c, accent, onAccent: dayTextColor(accent) }} label="해냈어요" icon="check" tone="primary"
+          onPress={onRecord} style={{ flex: 1 }} />
+        {selectedCount > 0 && <Button c={c} label="1회 취소" icon="minus-circle" onPress={onCancelRecord} />}
       </View>}
     </Panel>
-    <Panel c={theme}>
+    <Panel c={c}>
       <View style={s.monthRow}>
-        <Button c={theme} label="" icon="chevron-left" accessibilityLabel="이전 달" disabled={month <= earliestMonth} onPress={() => moveMonth(-1)} />
-        <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[styles.section, { color: theme.ink }]}>{year}년 {number}월</Text>
-        <Button c={theme} label="" icon="chevron-right" accessibilityLabel="다음 달" disabled={month >= today.slice(0, 7)} onPress={() => moveMonth(1)} />
+        <Button c={c} label="" icon="chevron-left" accessibilityLabel="이전 달" disabled={month <= earliestMonth} onPress={() => moveMonth(-1)} />
+        <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[styles.section, { color: c.ink }]}>{year}년 {number}월</Text>
+        <Button c={c} label="" icon="chevron-right" accessibilityLabel="다음 달" disabled={month >= today.slice(0, 7)} onPress={() => moveMonth(1)} />
       </View>
-      <View style={s.week}>{WEEKDAYS.map(day => <Text key={day} style={[styles.caption, s.dayName, { color: theme.muted }]}>{day}</Text>)}</View>
+      <View style={s.week}>{WEEKDAYS.map(day => <Text key={day} style={[styles.caption, s.dayName, { color: c.muted }]}>{day}</Text>)}</View>
       {Array.from({ length: 6 }, (_, week) => (
         <View key={week} style={s.week}>
           {WEEKDAYS.map((_, index) => {
@@ -150,12 +151,12 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
             const beforeStart = date < habit.startDate;
             const paused = !count && isPausedOn(habit, date);
             const unavailable = future || beforeStart || paused;
-            const backgroundColor = unavailable ? 'transparent' : count ? practiceShade(theme, count) : emptyDayColor(isDark);
-            const color = unavailable ? theme.muted : dayTextColor(backgroundColor);
+            const backgroundColor = unavailable ? 'transparent' : count ? practiceShade(c.surface, accent, count) : emptyDayColor(isDark);
+            const color = unavailable ? c.muted : dayTextColor(backgroundColor);
             const state = future ? '다가오는 날짜' : beforeStart ? '습관 시작 전' : paused ? '보관 기간' : count ? `${count}회 실천` : '미기록';
             return <ActionPressable key={date} accessibilityRole="button" accessibilityLabel={`${date}, ${state}`}
               accessibilityState={{ selected: date === selected }} onPress={() => setSelected(date)}
-              style={[s.day, { backgroundColor, borderColor: date === selected || date === today ? theme.accent : 'transparent',
+              style={[s.day, { backgroundColor, borderColor: date === selected || date === today ? c.ink : 'transparent',
                 borderWidth: date === selected ? 2 : 1 }]}>
               <Text style={{ color }}>{Number(date.slice(-2))}</Text>
               {count > 0 && !unavailable && <Text style={[s.count, { color }]}>{count}회</Text>}
@@ -165,7 +166,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       ))}
     </Panel>
     <Text accessibilityRole="header" onLayout={event => { memoOffset.current = event.nativeEvent.layout.y; }}
-      style={[styles.section, { color: theme.ink }]}>실천 메모</Text>
+      style={[styles.section, { color: c.ink }]}>실천 메모</Text>
   </View>;
 
   const calendar = <FlatList ref={list} testID="habit-calendar-list" style={s.list} data={rows} keyExtractor={entry => String(entry.id)}
@@ -177,19 +178,19 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       revealScroll.current?.checkArrival(y);
     }} scrollEventThrottle={16}
     contentContainerStyle={[styles.body, { gap: 0, minHeight: minimumContentHeight }]} ListHeaderComponent={header}
-    ListEmptyComponent={<Text style={[styles.caption, { color: theme.muted }]}>해냈어요를 누르면 시간과 함께 한 줄 메모를 남길 수 있어요.</Text>}
+    ListEmptyComponent={<Text style={[styles.caption, { color: c.muted }]}>해냈어요를 누르면 시간과 함께 한 줄 메모를 남길 수 있어요.</Text>}
     renderItem={({ item }) => {
       const exit = exits.find(value => value.entry.id === item.id);
       const ready = item.id === scrollExitId ? finishedScroll === `exit:${item.id}`
         : item.id !== newEntryId || finishedScroll === `enter:${item.id}`;
-      return <HabitPracticeRow c={theme} entry={item} ordinal={exit?.ordinal ?? entryOrdinals.get(item.id) ?? 1} today={today}
+      return <HabitPracticeRow c={c} accent={accent} entry={item} ordinal={exit?.ordinal ?? entryOrdinals.get(item.id) ?? 1} today={today}
         animate={item.id === newEntryId} ready={ready} exiting={!!exit} reduceMotion={reduceMotion}
         onEntered={onEntered} onExited={onExited} onEdit={onEdit} />;
     }} />;
 
   return <>
     {calendar}
-    {showBadges && <HabitBadgeCollection c={theme} sources={[{ title: habit.title, stats }]}
+    {showBadges && <HabitBadgeCollection c={c} sources={[{ title: habit.title, stats }]}
       title={habit.title} onClose={() => setShowBadges(false)} />}
   </>;
 }

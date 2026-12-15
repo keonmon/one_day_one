@@ -7,7 +7,7 @@ import { HabitTitleError, habitTitleIssue, type TransferHabit } from '../domain/
 import type { ReminderPermission } from '../services/reminderPermission';
 import { ColorPicker } from './HabitVisuals';
 import ReminderTimePicker from './ReminderTimePicker';
-import { Button, Panel, styles, WarmPanel, type Palette } from './ui';
+import { Button, Panel, styles, type Palette } from './ui';
 
 type NewHabit = Pick<TransferHabit, 'title' | 'category' | 'color' | 'reminders'>;
 
@@ -99,11 +99,11 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
 
   return <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView ref={scroller} style={s.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-      {step === 0 ? <WarmPanel c={theme}>
+      {step === 0 ? <Panel c={theme}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>{ONBOARDING_INTRO.title}</Text>
         <Text style={[styles.bodyText, { color: theme.muted }]}>{ONBOARDING_INTRO.description}</Text>
-      </WarmPanel> : <View style={s.heading}>
-        <Text style={[styles.caption, { color: theme.accent }]}>{step}/3</Text>
+      </Panel> : <View style={s.heading}>
+        <Text style={[styles.caption, { color: theme.muted }]}>{step}/3</Text>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
           {step === 1 ? '새 습관 만들기' : step === 2 ? '어떻게 시작하면 좋을까요?' : '내 습관 설정하기'}
         </Text>
@@ -112,7 +112,7 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
         <Text style={[styles.section, { color: theme.ink }]}>어떤 습관을 만들고 싶어요?</Text>
         <View style={styles.wrap}>
           {HABIT_CATEGORIES.map(option => <Button key={option.id} c={theme} label={option.id} pressed={option.id === category.id}
-            tone={option.id === category.id ? 'primary' : 'outline'} onPress={() => {
+            tone="outline" onPress={() => {
               setCategory(option);
               if (!customTitle) setTitle(option.title);
               if (option.id === '직접 입력') nameInput.current?.focus();
@@ -131,7 +131,7 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
         <Panel c={theme}>
           <Text style={[styles.section, { color: theme.ink }]}>왜 이 습관을 시작하고 싶어요?</Text>
           {HABIT_REASONS.map(option => <Button key={option.label} c={theme} label={option.label} pressed={reason === option}
-            tone={reason === option ? 'primary' : 'outline'} onPress={() => setReason(reason === option ? undefined : option)} />)}
+            tone="outline" onPress={() => setReason(reason === option ? undefined : option)} />)}
           {reason && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: theme.muted }]}>{reason.tip}</Text>}
         </Panel>
         <Panel c={theme}>
@@ -148,16 +148,16 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
           {!!reminderError && permission !== 'granted' && <Text accessibilityLiveRegion="polite"
             style={[styles.caption, { color: theme.danger }]}>{reminderError}</Text>}
           {HABIT_CUES.map(option => <Button key={option.label} c={theme} label={option.label} pressed={cue === option}
-            tone={cue === option ? 'primary' : 'outline'} onPress={() => { setCue(cue === option ? undefined : option); setTime(undefined); }} />)}
+            tone="outline" onPress={() => { setCue(cue === option ? undefined : option); setTime(undefined); }} />)}
           {permission !== 'unsupported' && (reminder && permission === 'granted'
             ? <Button c={theme} label={`${reminderTime} 알림 시간 변경`} icon="clock"
               disabled={busy} onPress={() => setTimePicker(true)} />
             : <Text style={[styles.caption, { color: theme.muted }]}>알림을 켜면 고른 시간대에 맞춰 시각을 제안해요.</Text>)}
         </Panel>
-        <WarmPanel c={theme}>
+        <Panel c={theme}>
           <Text style={[styles.section, { color: theme.ink }]}>첫 실천을 작게 정해 보세요</Text>
           <Text style={[styles.bodyText, { color: theme.muted }]}>{category.smallStep}</Text>
-        </WarmPanel>
+        </Panel>
       </>}
       {step === 3 && <>
         <Panel c={theme}>

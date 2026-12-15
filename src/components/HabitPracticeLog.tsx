@@ -7,7 +7,7 @@ import type { Habit } from '../domain/challenge';
 import { comparePracticeNewest, DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH,
   type HabitPractice, type PracticeFields,
 } from '../domain/habitPractice';
-import { blend, habitPalette } from './HabitVisuals';
+import { blend, habitAccent } from './HabitVisuals';
 import { Icon } from './Icon';
 import PracticeDateTimePicker from './PracticeDateTimePicker';
 import { ActionPressable, Button, styles, type Palette } from './ui';
@@ -24,9 +24,9 @@ export function practiceRowsWithExits(entries: HabitPractice[], exits: readonly 
   return [...entries, ...exits.map(({ entry }) => entry)].sort(comparePracticeNewest);
 }
 
-export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = false, ready = true, exiting = false, reduceMotion = false,
+export function HabitPracticeRow({ c, accent, entry, ordinal, today, title, animate = false, ready = true, exiting = false, reduceMotion = false,
   onEntered, onExited, onEdit }: {
-  c: Palette; entry: HabitPractice; ordinal: number; today: string; title?: string;
+  c: Palette; accent: string; entry: HabitPractice; ordinal: number; today: string; title?: string;
   animate?: boolean; ready?: boolean; exiting?: boolean; reduceMotion?: boolean;
   onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
 }) {
@@ -63,9 +63,9 @@ export function HabitPracticeRow({ c, entry, ordinal, today, title, animate = fa
   }, [animate, entering, entry.id, exiting, onEntered]);
 
   const intensity = 0.94 - 0.57 * 0.76 ** (ordinal - 1);
-  const marker = blend(c.surface, c.accent, intensity);
-  const tint = blend(c.surface, c.accent, 0.07 + intensity * 0.1);
-  const leadingTint = blend(c.surface, c.accent, 0.19 + intensity * 0.34);
+  const marker = blend(c.surface, accent, intensity);
+  const tint = blend(c.surface, accent, 0.07 + intensity * 0.1);
+  const leadingTint = blend(c.surface, accent, 0.19 + intensity * 0.34);
   const backgroundImage = `linear-gradient(90deg, ${leadingTint} 0px, ${tint} 22px, ${c.surface} 84%)`;
   const secondaryInk = blend(c.ink, c.muted, 0.82);
   const date = entry.date === today ? '오늘' : entry.date;
@@ -112,10 +112,10 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, exits, entry
     ListHeaderComponent={<View style={s.timelineHeader}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>실천 타임라인</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
-        <Button c={c} label="모든 습관" pressed={filter === undefined} tone={filter === undefined ? 'primary' : 'outline'}
+        <Button c={c} label="모든 습관" pressed={filter === undefined} tone="outline"
           onPress={() => setFilter(undefined)} />
-        {habits.map(habit => <Button key={habit.id} c={habitPalette(c, isDark, habit.color)} label={habit.title}
-          pressed={filter === habit.id} tone={filter === habit.id ? 'primary' : 'outline'} onPress={() => setFilter(habit.id)} />)}
+        {habits.map(habit => <Button key={habit.id} c={c} label={habit.title}
+          pressed={filter === habit.id} tone="outline" onPress={() => setFilter(habit.id)} />)}
       </ScrollView>
     </View>}
     ListEmptyComponent={<Text style={[styles.bodyText, { color: c.muted }]}>아직 시간별 실천 기록이 없어요.</Text>}
@@ -123,7 +123,7 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, exits, entry
       const habit = byId.get(item.habitId);
       if (!habit) return null;
       const exit = exits.find(value => value.entry.id === item.id);
-      return <HabitPracticeRow c={habitPalette(c, isDark, habit.color)} entry={item} today={today} title={habit.title}
+      return <HabitPracticeRow c={c} accent={habitAccent(isDark, habit.color)} entry={item} today={today} title={habit.title}
         ordinal={exit?.ordinal ?? entryOrdinals.get(item.id) ?? 1} animate={item.id === newEntryId} exiting={!!exit}
         reduceMotion={reduceMotion} onEntered={onEntered} onExited={onExited} onEdit={onEdit} />;
     }} />;

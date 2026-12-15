@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
-import { habitPalette } from './HabitVisuals';
+import { habitAccent } from './HabitVisuals';
 import { Button, Panel, styles, type Palette } from './ui';
 
 
@@ -26,7 +26,7 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
       history: habitRateHistory(habit, days, dates, today, start) };
   }), [dates, habits, records, start, today]);
   const series = rows.map(({ habit, history }) => ({
-    id: habit.id, label: habit.title, color: habitPalette(c, isDark, habit.color).accent, points: history,
+    id: habit.id, label: habit.title, color: habitAccent(isDark, habit.color), points: history,
   }));
   const total = rows.reduce((sum, { stats }) => ({
     days: sum.days + stats.days, practiced: sum.practiced + stats.practiced, times: sum.times + stats.times,
@@ -51,19 +51,18 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
       <Text style={[styles.caption, { color: c.muted }]}>선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.</Text>
     </Panel>
     {rows.map(({ habit, stats, lifetime }) => {
-      const theme = habitPalette(c, isDark, habit.color);
-      return <Panel c={theme} key={habit.id}>
-        <Button c={theme} label={habit.title} icon="chevron-right" accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id)} />
-        <RateBar c={theme} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
+      return <Panel c={c} key={habit.id}>
+        <Button c={c} label={habit.title} icon="chevron-right" accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id)} />
+        <RateBar c={c} color={habitAccent(isDark, habit.color)} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
         <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일 · 총 {stats.times}회</Text>
 
-        <HabitStreaks c={theme} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
+        <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
       </Panel>;
     })}
   </ScrollView>;
 }
 
-function RateBar({ c, label, rate }: { c: Palette; label: string; rate: number | null }) {
+function RateBar({ c, color = c.ink, label, rate }: { c: Palette; color?: string; label: string; rate: number | null }) {
   const value = rate === null ? '집계 전' : `${rate}%`;
   return <View accessible accessibilityLabel={`${label} ${value}`} style={s.rate}>
     <View style={styles.row}>
@@ -71,7 +70,7 @@ function RateBar({ c, label, rate }: { c: Palette; label: string; rate: number |
       <Text style={[styles.section, { color: c.ink }]}>{value}</Text>
     </View>
     <View aria-hidden style={[s.track, { backgroundColor: c.line }]}>
-      {rate !== null && <View style={[s.fill, { backgroundColor: c.accent, width: `${rate}%` }]} />}
+      {rate !== null && <View style={[s.fill, { backgroundColor: color, width: `${rate}%` }]} />}
     </View>
   </View>;
 }

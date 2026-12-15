@@ -24,7 +24,6 @@ import { HabitHome } from './src/components/HabitHome';
 import { HabitBadgeAwardDialog } from './src/components/HabitMilestones';
 import { HabitOverview } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
-import { habitPalette } from './src/components/HabitVisuals';
 import { useWebInert } from './src/hooks/useWebInert';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
 import { Settings } from './src/components/Settings';
@@ -258,7 +257,7 @@ function AppContent() {
           <View style={s.body}>
             {template}
             {showRecordFeedback && screen.type === 'calendar' && feedback?.habitId === selected?.id && feedback?.date === today && <RecordFeedback key={feedback.key}
-              feedback={feedback} reduceMotion={reduceMotion} onFinish={clearFeedback} />}
+              c={c} feedback={feedback} reduceMotion={reduceMotion} onFinish={clearFeedback} />}
           </View>
           {!!notice && onboarded !== null && <View style={s.notice}>
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{notice}</Text>
@@ -270,7 +269,7 @@ function AppContent() {
     </BlurTargetView>
     {launchVisible && themeReady && <SplashOverlay ready={initialLoadFinished && width > 0} reduceMotion={reduceMotion}
       blurTarget={launchTarget} dark={isDark} onFinish={finishLaunch} />}
-    {badgeAward && <HabitBadgeAwardDialog key={badgeAward.habit.id} c={habitPalette(c, isDark, badgeAward.habit.color)}
+    {badgeAward && <HabitBadgeAwardDialog key={badgeAward.habit.id} c={c}
       title={badgeAward.habit.title} badges={badgeAward.badges} reduceMotion={reduceMotion} onClose={() => acknowledgeAward(badgeAward)} />}
     {cancelPractice && <HabitPracticeCancelDialog c={c} onClose={() => setCancelPractice(undefined)} onConfirm={async () => {
       await record(cancelPractice.id, cancelPractice.date, -1);

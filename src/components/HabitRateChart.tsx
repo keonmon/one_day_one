@@ -10,7 +10,7 @@ const LEVELS = [100, 75, 50, 25, 0];
 export function HabitRatePeriodPicker({ c, period, onPeriod }: { c: Palette; period: RatePeriod; onPeriod: (value: RatePeriod) => void }) {
   return <View style={styles.wrap}>
     {([7, 30, 'all'] as const).map(option => <Button key={option} c={c} label={option === 'all' ? '전체 기간' : `최근 ${option}일`}
-      pressed={period === option} tone={period === option ? 'primary' : 'outline'} onPress={() => onPeriod(option)} />)}
+      pressed={period === option} tone="outline" onPress={() => onPeriod(option)} />)}
   </View>;
 }
 

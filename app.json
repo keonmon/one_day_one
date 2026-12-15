@@ -27,7 +27,7 @@
       "package": "com.keonmon.onedayone",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android-foreground.png",
-        "backgroundColor": "#FFF2E5"
+        "backgroundColor": "#F7F7F5"
       }
     },
     "plugins": [

@@ -43,7 +43,7 @@ export function Settings({ c, themePreference, onTheme, permission, onPermission
           {THEME_OPTIONS.map(({ label, value }) => {
             const selected = value === themePreference;
             return <Button key={label} c={c} label={label} pressed={selected}
-              icon={selected ? 'check' : undefined} tone={selected ? 'primary' : 'outline'}
+              icon={selected ? 'check' : undefined} tone="outline"
               onPress={() => { if (!selected) onTheme(value); }} />;
           })}
         </View>

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { canRecordToday, habitStats, type DayRecord, type Habit } from '../domain/challenge';
-import { emptyDayColor, habitPalette, HabitHistoryGraph, practiceShade } from './HabitVisuals';
+import { emptyDayColor, habitAccent, HabitHistoryGraph, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
 import { HabitStreaks } from './HabitMilestones';
 import { HabitOrderEditor } from './HabitOrderEditor';
@@ -41,7 +41,6 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
 
   const visibleHabits = !archived && remainingOnly ? habits.filter(habit => canRecordToday(habit, today)
     && !records[habit.id]?.some(record => record.date === today && record.count > 0)) : habits;
-  const legend = habitPalette(c, isDark, 'leaf');
   if (editing) return <View style={[styles.body, s.editor]}>
     <View style={s.titleRow}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink, flex: 1 }]}>습관 순서 변경</Text>
@@ -62,12 +61,12 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
         <View accessible style={s.legend} accessibilityLabel="실천 횟수가 많을수록 진한색, 연한 회색은 미기록">
           <View style={s.swatches} accessible={false}>
             <View style={[s.legendCell, { backgroundColor: emptyDayColor(isDark) }]} />
-            {[1, 2, 3, 4].map(count => <View key={count} style={[s.legendCell, { backgroundColor: practiceShade(legend, count) }]} />)}
+            {[1, 2, 3, 4].map(count => <View key={count} style={[s.legendCell, { backgroundColor: practiceShade(c.surface, c.ink, count) }]} />)}
           </View>
           <Text style={[styles.caption, { color: c.muted }]}>미기록 → 4회 이상</Text>
         </View>
         {!archived && <Button c={c} label="오늘 남은 실천" icon={remainingOnly ? 'check' : undefined}
-          pressed={remainingOnly} tone={remainingOnly ? 'primary' : 'outline'} onPress={onToggleRemaining} />}
+          pressed={remainingOnly} tone="outline" onPress={onToggleRemaining} />}
       </View>}
     </View>}
     ListEmptyComponent={<Panel c={c}>
@@ -78,21 +77,21 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
       </Text>}
     </Panel>}
     renderItem={({ item }) => {
-      const theme = habitPalette(c, isDark, item.color);
+      const accent = habitAccent(isDark, item.color);
       const days = records[item.id] ?? EMPTY_RECORDS;
       const stats = habitStats(item, days, today);
       const count = days.find(record => record.date === today)?.count ?? 0;
       return <Panel c={c} style={s.card}>
         <ActionPressable accessibilityRole="button" accessibilityLabel={`${item.title} 캘린더 열기`}
           onPress={() => onOpen(item.id)} onLongPress={editOrder} style={s.cardHeading}>
-          <View aria-hidden style={[s.colorMark, { backgroundColor: theme.accent }]} />
+          <View aria-hidden style={[s.colorMark, { backgroundColor: accent }]} />
           <Text numberOfLines={2} style={[styles.section, s.cardTitle, { color: c.ink }]}>{item.title}</Text>
           {!archived && primaryId === item.id && <Icon name="star-filled" color={c.primaryStar} size={15} />}
           {!archived && <Text style={[styles.caption, { color: c.muted }]}>오늘 {count}회</Text>}
-          <Icon name="chevron-right" color={theme.accent} size={17} />
+          <Icon name="chevron-right" color={c.muted} size={17} />
         </ActionPressable>
-        <HabitHistoryGraph c={theme} isDark={isDark} habit={item} records={days} today={today} onOpen={date => onOpen(item.id, date)} onLongPress={editOrder} />
-        <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
+        <HabitHistoryGraph c={c} isDark={isDark} habit={item} records={days} today={today} onOpen={date => onOpen(item.id, date)} onLongPress={editOrder} />
+        <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       </Panel>;
     }} />;
 }

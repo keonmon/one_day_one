@@ -234,7 +234,7 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
                 <Text style={[styles.bodyText, { color: c.muted }]}>선택한 항목은 새 습관으로 추가해요. 기존 습관은 그대로 남아요. 같은 이름은 바꿔 추가하거나 건너뛸 수 있어요.</Text>
                 {rows.map(({ challenge, title, selected: checked }, i) => <Panel c={c} key={i}>
                   <Button c={c} label={challenge.title} accessibilityLabel={`${i + 1}번째 습관 ${challenge.title}`}
-                    pressed={checked} tone={checked ? 'primary' : 'quiet'} disabled={busy}
+                    pressed={checked} tone="outline" disabled={busy}
                     onPress={() => updateRow(i, { selected: !checked })} />
                   <Text style={[styles.caption, { color: c.muted }]}>일일 기록 {challenge.records.length}개 · 시작일 {challenge.startDate}</Text>
                   {checked && <>
