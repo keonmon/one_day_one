@@ -1,6 +1,9 @@
 {
   "expo": {
     "name": "ONE DAY ONE",
+    "locales": {
+      "ko": "./locales/ko.json"
+    },
     "slug": "one-day-one",
     "scheme": "onedayone",
     "version": "1.0.0",
@@ -9,6 +12,9 @@
     "newArchEnabled": true,
     "icon": "./assets/icon-light.png",
     "ios": {
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      },
       "userInterfaceStyle": "automatic",
       "supportsTablet": true,
       "icon": {

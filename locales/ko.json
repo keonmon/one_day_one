@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "원데이원"
+  },
+  "android": {
+    "app_name": "원데이원"
+  }
+}

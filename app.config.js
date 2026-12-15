@@ -19,7 +19,17 @@ module.exports = ({ config }) => {
 
   const nativeConfig = withAndroidManifest({
     ...config,
-    ...(preview ? { name: 'ONE DAY ONE Preview', scheme: 'onedayone-preview' } : {}),
+    ...(preview ? {
+      name: 'ONE DAY ONE Preview',
+      scheme: 'onedayone-preview',
+      locales: {
+        ...config.locales,
+        ko: {
+          ios: { CFBundleDisplayName: '원데이원 Preview' },
+          android: { app_name: '원데이원 Preview' },
+        },
+      },
+    } : {}),
     ...(preview || versionCode ? {
       android: {
         ...config.android,
