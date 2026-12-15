@@ -144,22 +144,20 @@ export function habitStats(habit: HabitDates, records: DayRecord[], today: strin
   const through = records.some(record => record.date === today) ? today : addDays(today, -1);
   const days = activeDaysBetween(habit, records, start, through);
   const entries = records.filter(record => record.date >= start && record.date <= through).sort((a, b) => a.date.localeCompare(b.date));
-  const resumes = new Set(habit.archivePeriods.flatMap(period => period.endDate ? [period.endDate] : []));
-  const lastResume = habit.archivePeriods.at(-1)?.endDate;
   let last = '';
   let runningStreak = 0;
   let bestStreak = 0;
   let times = 0;
   for (const { date, count } of entries) {
     times += count;
-    runningStreak = last && addDays(last, 1) === date && !resumes.has(date) ? runningStreak + 1 : 1;
+    runningStreak = last && addDays(last, 1) === date ? runningStreak + 1 : 1;
     bestStreak = Math.max(bestStreak, runningStreak);
     last = date;
   }
   return {
     days, practiced: entries.length, times, bestStreak,
     rate: days ? Math.round(entries.length / days * 100) : null,
-    currentStreak: last === through && canRecordToday(habit, today) && (!lastResume || lastResume <= through) ? runningStreak : 0,
+    currentStreak: last === through ? runningStreak : 0,
     activeDays: activeDaysBetween(habit, records, habit.startDate, today),
   };
 }

@@ -34,7 +34,7 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
   return <ScrollView contentContainerStyle={styles.body} stickyHeaderIndices={[1]}>
     <View style={styles.row}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>전체 기록</Text>
-      <HabitBadgeButton c={c} onPress={() => setShowBadges(true)} />
+      <HabitBadgeButton c={c} allHabits onPress={() => setShowBadges(true)} />
     </View>
     <View style={[s.stickyFilters, { backgroundColor: c.bg }]}>
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
@@ -43,7 +43,7 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
       <RateBar c={c} label="전체 실천율" rate={total.days ? Math.round(total.practiced / total.days * 100) : null} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
     </Panel>
-    {showBadges && <HabitBadgeCollection c={c} title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
+    {showBadges && <HabitBadgeCollection c={c} allHabits title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
       onClose={() => setShowBadges(false)} />}
     <Panel c={c}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>습관별 실천율 비교</Text>

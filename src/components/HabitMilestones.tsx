@@ -65,7 +65,7 @@ function BadgeGrid({ badges, onSelect }: {
   </View>;
 }
 
-function BadgeDetail({ c, item }: { c: Palette; item: CollectedBadge }) {
+function BadgeDetail({ c, item, showRecipients }: { c: Palette; item: CollectedBadge; showRecipients: boolean }) {
   const { badge, habits } = item;
   const earned = habits.length > 0;
   return <View style={s.detail}>
@@ -76,7 +76,7 @@ function BadgeDetail({ c, item }: { c: Palette; item: CollectedBadge }) {
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>달성 조건</Text>
       <Text style={[styles.bodyText, { color: c.muted }]}>{badgeCondition(badge)}</Text>
     </View>
-    {earned && <View style={[s.recipients, { borderTopColor: c.line }]}>
+    {earned && showRecipients && <View style={[s.recipients, { borderTopColor: c.line }]}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>배지를 받은 습관</Text>
       <View style={styles.wrap}>
         {habits.map(habit => <Text key={habit} style={[s.habitName, { backgroundColor: c.soft, color: c.ink }]}>{habit}</Text>)}
@@ -85,12 +85,12 @@ function BadgeDetail({ c, item }: { c: Palette; item: CollectedBadge }) {
   </View>;
 }
 
-export function HabitBadgeButton({ c, onPress }: { c: Palette; onPress: () => void }) {
-  return <Button c={c} label="받은 배지" icon="chevron-right" iconSize={14} style={s.smallButton} onPress={onPress} />;
+export function HabitBadgeButton({ c, onPress, allHabits = false }: { c: Palette; onPress: () => void; allHabits?: boolean }) {
+  return <Button c={c} label={allHabits ? '받은 배지' : '배지'} icon="chevron-right" iconSize={14} style={s.smallButton} onPress={onPress} />;
 }
 
-export function HabitBadgeCollection({ c, sources, title, onClose }: {
-  c: Palette; sources: readonly BadgeSource[]; title: string; onClose: () => void;
+export function HabitBadgeCollection({ c, sources, title, onClose, allHabits = false }: {
+  c: Palette; sources: readonly BadgeSource[]; title: string; onClose: () => void; allHabits?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<HabitBadgeId>();
   const { height } = useWindowDimensions();
@@ -105,18 +105,20 @@ export function HabitBadgeCollection({ c, sources, title, onClose }: {
   const badges = HABIT_BADGES.map(badge => ({ badge, habits: byBadge.get(badge.id) ?? [] }));
   const selection = badges.find(item => item.badge.id === selectedId);
   const back = () => setSelectedId(undefined);
+  const label = allHabits ? '받은 배지' : '배지';
 
   return <DismissibleDialog c={c} onClose={onClose} onRequestClose={selection ? back : onClose}>
     <View style={styles.row}>
       {selection && <Button c={c} label="" icon="chevron-left" accessibilityLabel="배지 목록으로" onPress={back} />}
       <View style={s.grow}>
-        <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>받은 배지</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>{label}</Text>
         <Text style={[styles.caption, { color: c.muted }]}>{title} · {byBadge.size}/{badges.length}종 획득</Text>
       </View>
-      <Button c={c} label="" icon="close" accessibilityLabel="받은 배지 닫기" onPress={onClose} />
+      <Button c={c} label="" icon="close" accessibilityLabel={`${label} 닫기`} onPress={onClose} />
     </View>
     <ScrollView key={selectedId ?? 'collection'} nestedScrollEnabled style={{ maxHeight: Math.round(height * 0.64) }}>
-      {selection ? <BadgeDetail c={c} item={selection} /> : <BadgeGrid badges={badges} onSelect={item => setSelectedId(item.badge.id)} />}
+      {selection ? <BadgeDetail c={c} item={selection} showRecipients={allHabits} />
+        : <BadgeGrid badges={badges} onSelect={item => setSelectedId(item.badge.id)} />}
     </ScrollView>
   </DismissibleDialog>;
 }

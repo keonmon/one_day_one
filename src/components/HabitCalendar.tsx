@@ -118,7 +118,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       <Text style={[styles.bodyText, { color: theme.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
       <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       <ActionPressable accessibilityRole="button" onPress={() => setShowBadges(true)} style={s.badgeLink}>
-        <Text style={[styles.buttonText, { color: theme.accent }]}>받은배지: {earnedHabitBadges(stats).length}개</Text>
+        <Text style={[styles.buttonText, { color: theme.accent }]}>배지: {earnedHabitBadges(stats).length}개</Text>
       </ActionPressable>
     </Panel>
     <Panel c={theme}>
