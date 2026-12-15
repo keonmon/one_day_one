@@ -2,16 +2,15 @@ import { useEffect, useRef, useState, type ComponentRef, type RefObject } from '
 import { BlurView } from 'expo-blur';
 import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
 import { hideLaunchScreen } from '../services/launchScreen';
+import { dark, light } from './ui';
 
-const LIGHT_ART = require('../../assets/splash-screen-light.jpg');
-const DARK_ART = require('../../assets/splash-screen-dark.jpg');
-const LIGHT_BACKGROUND = '#F6D3CD';
-const DARK_BACKGROUND = '#37202F';
+const LIGHT_ART = require('../../assets/splash-brand.png');
+const DARK_ART = require('../../assets/splash-brand-dark.png');
 const MINIMUM_VISIBLE_MS = 1500;
 const EXIT_DURATION_MS = 360;
 const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
 
-export function SplashOverlay({ ready, reduceMotion, blurTarget, dark, onFinish }: {
+export function SplashOverlay({ ready, reduceMotion, blurTarget, dark: isDark, onFinish }: {
   ready: boolean;
   reduceMotion: boolean;
   blurTarget: RefObject<ComponentRef<typeof View> | null>;
@@ -20,7 +19,7 @@ export function SplashOverlay({ ready, reduceMotion, blurTarget, dark, onFinish 
 }) {
   const [laidOut, setLaidOut] = useState(false);
   const [loadedArtwork, setLoadedArtwork] = useState<number>();
-  const artwork = dark ? DARK_ART : LIGHT_ART;
+  const artwork = isDark ? DARK_ART : LIGHT_ART;
   const [nativeHidden, setNativeHidden] = useState(false);
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
@@ -56,8 +55,8 @@ export function SplashOverlay({ ready, reduceMotion, blurTarget, dark, onFinish 
 
   const mainBlur = progress.interpolate({ inputRange: [0, 0.36, 1], outputRange: [1, 1, 0] });
   const opacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const tint = dark ? 'dark' : 'light';
-  const backgroundColor = dark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+  const tint = isDark ? 'dark' : 'light';
+  const { bg: backgroundColor } = isDark ? dark : light;
 
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -68,9 +67,9 @@ export function SplashOverlay({ ready, reduceMotion, blurTarget, dark, onFinish 
           <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurView" tint={tint}
             intensity={50} style={StyleSheet.absoluteFill} />
         </Animated.View>)}
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor, opacity }]}>
-        <Image key={artwork} source={artwork} resizeMode="cover" fadeDuration={0}
-          style={styles.fill} onLoadEnd={() => setLoadedArtwork(artwork)} />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.artworkFrame, { backgroundColor, opacity }]}>
+        <Image key={artwork} source={artwork} resizeMode="contain" fadeDuration={0}
+          style={styles.artwork} onLoadEnd={() => setLoadedArtwork(artwork)} />
       </Animated.View>
     </View>
   );
@@ -78,5 +77,6 @@ export function SplashOverlay({ ready, reduceMotion, blurTarget, dark, onFinish 
 
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFill, zIndex: 100, overflow: 'hidden' },
-  fill: { width: '100%', height: '100%' },
+  artworkFrame: { alignItems: 'center', justifyContent: 'center' },
+  artwork: { width: 180, height: 180 },
 });

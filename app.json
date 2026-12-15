@@ -32,11 +32,11 @@
     },
     "plugins": [
       ["expo-splash-screen", {
-        "backgroundColor": "#F6D3CD",
+        "backgroundColor": "#F7F7F5",
         "image": "./assets/splash-brand.png",
         "imageWidth": 180,
         "dark": {
-          "backgroundColor": "#37202F",
+          "backgroundColor": "#17181B",
           "image": "./assets/splash-brand-dark.png"
         }
       }],
