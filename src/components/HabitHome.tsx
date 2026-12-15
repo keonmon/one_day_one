@@ -3,7 +3,7 @@ import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { canRecordToday, habitStats, type DayRecord, type Habit } from '../domain/challenge';
 import { emptyDayColor, habitPalette, HabitHistoryGraph, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
-import { HabitMilestones, HabitStreaks } from './HabitMilestones';
+import { HabitStreaks } from './HabitMilestones';
 import { HabitOrderEditor } from './HabitOrderEditor';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
@@ -93,7 +93,6 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
         </ActionPressable>
         <HabitHistoryGraph c={theme} isDark={isDark} habit={item} records={days} today={today} onOpen={date => onOpen(item.id, date)} onLongPress={editOrder} />
         <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
-        <HabitMilestones c={theme} stats={stats} title={item.title} />
       </Panel>;
     }} />;
 }

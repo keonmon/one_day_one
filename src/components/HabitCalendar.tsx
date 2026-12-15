@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayIndex, type DayRecord, type Habit } from '../domain/challenge';
+import { earnedHabitBadges } from '../domain/habitBadges';
 import type { HabitPractice } from '../domain/habitPractice';
 import { HabitPracticeRow, PRACTICE_ROW_GAP, PRACTICE_ROW_MIN_HEIGHT, practiceRowsWithExits, type ExitingPractice } from './HabitPracticeLog';
 import { dayTextColor, emptyDayColor, habitPalette, practiceShade, WEEKDAYS } from './HabitVisuals';
-import { HabitMilestones, HabitStreaks } from './HabitMilestones';
+import { HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 function shiftMonth(month: string, offset: number) {
@@ -29,6 +30,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const [month, setMonth] = useState(initialDate.slice(0, 7));
   const [finishedScroll, setFinishedScroll] = useState<string>();
   const [minimumContentHeight, setMinimumContentHeight] = useState(0);
+  const [showBadges, setShowBadges] = useState(false);
   const list = useRef<FlatList<HabitPractice>>(null);
   const memoOffset = useRef(0);
   const viewport = useRef({ height: 0, offset: 0, contentHeight: 0 });
@@ -115,7 +117,9 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       <Text style={[styles.caption, { color: theme.muted }]}>{habit.startDate} 시작{isArchived(habit) ? ' · 보관 중' : ''}</Text>
       <Text style={[styles.bodyText, { color: theme.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
       <HabitStreaks c={theme} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
-      <HabitMilestones c={theme} stats={stats} title={habit.title} />
+      <ActionPressable accessibilityRole="button" onPress={() => setShowBadges(true)} style={s.badgeLink}>
+        <Text style={[styles.buttonText, { color: theme.accent }]}>받은배지: {earnedHabitBadges(stats).length}개</Text>
+      </ActionPressable>
     </Panel>
     <Panel c={theme}>
       <View style={s.titleRow}>
@@ -164,7 +168,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       style={[styles.section, { color: theme.ink }]}>실천 메모</Text>
   </View>;
 
-  return <FlatList ref={list} testID="habit-calendar-list" style={s.list} data={rows} keyExtractor={entry => String(entry.id)}
+  const calendar = <FlatList ref={list} testID="habit-calendar-list" style={s.list} data={rows} keyExtractor={entry => String(entry.id)}
     onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; }}
     onContentSizeChange={(_, height) => { viewport.current.contentHeight = height; revealScroll.current?.start(); }}
     onScroll={event => {
@@ -182,12 +186,19 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
         animate={item.id === newEntryId} ready={ready} exiting={!!exit} reduceMotion={reduceMotion}
         onEntered={onEntered} onExited={onExited} onEdit={onEdit} />;
     }} />;
+
+  return <>
+    {calendar}
+    {showBadges && <HabitBadgeCollection c={theme} sources={[{ title: habit.title, stats }]}
+      title={habit.title} onClose={() => setShowBadges(false)} />}
+  </>;
 }
 
 const s = StyleSheet.create({
   list: { flex: 1, minHeight: 0 },
   header: { gap: 16, paddingBottom: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  badgeLink: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   week: { flexDirection: 'row', gap: 3 },
   dayName: { flex: 1, textAlign: 'center' },

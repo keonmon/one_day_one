@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
-import { HabitBadgeCollection, HabitMilestones, HabitStreaks } from './HabitMilestones';
+import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { habitPalette } from './HabitVisuals';
 import { Button, Panel, styles, type Palette } from './ui';
 
@@ -32,14 +32,16 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
     days: sum.days + stats.days, practiced: sum.practiced + stats.practiced, times: sum.times + stats.times,
   }), { days: 0, practiced: 0, times: 0 });
   return <ScrollView contentContainerStyle={styles.body} stickyHeaderIndices={[1]}>
-    <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>전체 기록</Text>
+    <View style={styles.row}>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>전체 기록</Text>
+      <HabitBadgeButton c={c} onPress={() => setShowBadges(true)} />
+    </View>
     <View style={[s.stickyFilters, { backgroundColor: c.bg }]}>
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
     </View>
     <Panel c={c}>
       <RateBar c={c} label="전체 실천율" rate={total.days ? Math.round(total.practiced / total.days * 100) : null} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
-      <Button c={c} label="받은 배지" icon="chevron-right" onPress={() => setShowBadges(true)} />
     </Panel>
     {showBadges && <HabitBadgeCollection c={c} title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
       onClose={() => setShowBadges(false)} />}
@@ -56,7 +58,6 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
         <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일 · 총 {stats.times}회</Text>
 
         <HabitStreaks c={theme} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
-        <HabitMilestones c={theme} stats={lifetime} title={habit.title} />
       </Panel>;
     })}
   </ScrollView>;

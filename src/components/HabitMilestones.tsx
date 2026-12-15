@@ -53,10 +53,10 @@ function BadgeArt({ badge, earned = true, style }: { badge: HabitBadge; earned?:
     source={earned ? ART[badge.id].image : LOCKED_ART[badge.id]} />;
 }
 
-function BadgeGrid({ badges, compact = false, onSelect }: {
-  badges: CollectedBadge[]; compact?: boolean; onSelect: (badge: CollectedBadge) => void;
+function BadgeGrid({ badges, onSelect }: {
+  badges: CollectedBadge[]; onSelect: (badge: CollectedBadge) => void;
 }) {
-  return <View testID="habit-badge-grid" style={[s.grid, compact && s.compact]}>
+  return <View testID="habit-badge-grid" style={s.grid}>
     {badges.map(item => <ActionPressable key={item.badge.id} testID={`habit-badge-${item.badge.id}`}
       accessibilityRole="button" accessibilityLabel={`${badgeLabel(item.badge)} 배지, ${item.habits.length ? '획득' : '미획득'}`}
       onPress={() => onSelect(item)} style={s.tile}>
@@ -85,19 +85,8 @@ function BadgeDetail({ c, item }: { c: Palette; item: CollectedBadge }) {
   </View>;
 }
 
-export function HabitMilestones({ c, stats, title }: { c: Palette; stats: BadgeStats; title: string }) {
-  const [selected, setSelected] = useState<CollectedBadge>();
-  const earned = earnedHabitBadges(stats).map(badge => ({ badge, habits: [title] }));
-  if (!earned.length) return null;
-  const dismiss = () => setSelected(undefined);
-
-  return <>
-    <BadgeGrid badges={earned} compact onSelect={setSelected} />
-    {selected && <DismissibleDialog c={c} onClose={dismiss}>
-      <BadgeDetail c={c} item={selected} />
-      <Button c={c} label="닫기" onPress={dismiss} />
-    </DismissibleDialog>}
-  </>;
+export function HabitBadgeButton({ c, onPress }: { c: Palette; onPress: () => void }) {
+  return <Button c={c} label="받은 배지" icon="chevron-right" iconSize={14} style={s.smallButton} onPress={onPress} />;
 }
 
 export function HabitBadgeCollection({ c, sources, title, onClose }: {
@@ -159,7 +148,7 @@ export function HabitStreaks({ c, currentStreak, bestStreak }: { c: Palette; cur
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', width: '100%' },
-  compact: { maxWidth: 220 },
+  smallButton: { minHeight: 44, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
   tile: { width: '25%', aspectRatio: 1, minHeight: 44, padding: 3, borderRadius: 12 },
   tileImage: { width: '100%', height: '100%' },
   locked: { opacity: 0.7 },
