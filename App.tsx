@@ -64,11 +64,13 @@ function AppContent() {
   const savingPrimary = useRef(false);
   const launchTarget = useRef<React.ComponentRef<typeof View>>(null);
   const launchInert = useWebInert(launchVisible);
-  const { habits, active, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move } = useHabitData();
+  const { habits, active, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, sorts,
+    load, updateHabit, updatePractice, removeHabit, makePrimary, changeSort, move } = useHabitData();
   const { today, permission, reminderSyncFailed, reminderScheduleFailures, refreshPermission, syncReminders } = useReminderLifecycle();
   const reduceMotion = useReducedMotion();
   const { isDark, palette: c, preference: themePreference, restoreTheme, selectTheme, toggleTheme } = useThemeTransition(reduceMotion);
   const screen = routes.at(-1) ?? HOME;
+  const homeList = screen.type === 'archive' ? 'archive' : 'home';
   const preview = screen.type === 'preview';
   const setup = onboarded === false || preview || screen.type === 'create';
   const selected = 'id' in screen ? habits.find(habit => habit.id === screen.id) : undefined;
@@ -77,9 +79,9 @@ function AppContent() {
   const swipeIds = screen.type === 'calendar' ? screen.swipeIds : undefined;
   const calendarHabits = useMemo(() => {
     if (!swipeIds) return calendarGroup;
-    const byId = new Map(calendarGroup.map(habit => [habit.id, habit]));
+    const byId = new Map(habits.map(habit => [habit.id, habit]));
     return swipeIds.flatMap(id => byId.get(id) ?? []);
-  }, [calendarGroup, swipeIds]);
+  }, [calendarGroup, habits, swipeIds]);
   const editingEntry = editEntryId === undefined ? undefined : entries.find(entry => entry.id === editEntryId);
   const editingHabit = editingEntry && habits.find(habit => habit.id === editingEntry.habitId);
   const ads = useAdMob(onboarded === true && !preview);
@@ -224,13 +226,15 @@ function AppContent() {
   </View> : setup ? <HabitSetup key={preview ? 'preview' : onboarded ? 'create' : 'onboarding'} c={c} isDark={isDark}
     existingTitles={preview ? [] : habits.map(habit => habit.title)} permission={preview ? 'unsupported' : permission}
     onPermission={() => refreshPermission(true)} onCreate={create} onboarding={!onboarded || preview} preview={preview} onExit={exitSetup} />
-    : screen.type === 'home' || screen.type === 'archive' ? <HabitHome key={screen.type} c={c} isDark={isDark}
-      habits={screen.type === 'archive' ? archived : active} records={records} today={today}
-      remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)} archived={screen.type === 'archive'} primaryId={primaryId}
+    : screen.type === 'home' || screen.type === 'archive' ? <HabitHome key={homeList} c={c} isDark={isDark}
+      habits={homeList === 'archive' ? archived : active} records={records} today={today}
+      sort={sorts[homeList]} onSort={sort => changeSort(homeList, sort)}
+      remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)} archived={homeList === 'archive'} primaryId={primaryId}
       onOpen={(id, initialDate, swipeIds) => push({ type: 'calendar', id, initialDate, swipeIds })}
       onCreate={() => push({ type: 'create' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
-      period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />
+      primaryId={primaryId} sort={sorts.stats} onSort={sort => changeSort('stats', sort)}
+      period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={(id, swipeIds) => push({ type: 'calendar', id, swipeIds })} />
     : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
       entries={entries} exits={practiceExits} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}
       reduceMotion={reduceMotion} onEntered={finishTimelineEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId} />

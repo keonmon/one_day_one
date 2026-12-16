@@ -113,7 +113,7 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
         series={[{ id: habit.id, label: habit.title, color: accent, points: history }]} />
     </Panel>
     <Panel c={c}>
-      <Text style={[styles.section, { color: c.ink }]}>습관 색상</Text>
+      <Text style={[styles.section, { color: c.ink }]}>색상</Text>
       <ColorPicker c={c} isDark={isDark} value={habit.color} disabled={busy}
         onChange={value => { if (value !== habit.color) void run(() => onColor(value)); }} />
     </Panel>

@@ -8,6 +8,7 @@ import { HabitTitleError, habitTitleIssue, isObject, parseArchivePeriods, transf
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { parseSeenHabitBadges, SEEN_HABIT_BADGES_SETTING, type SeenHabitBadges } from '../domain/habitBadges';
+import { parseHabitSort, type HabitList, type HabitSort } from '../domain/habitSort';
 
 export type ChallengeReminder = { id: number; challengeId: number; time: string; message: string; enabled: boolean };
 type WebStore = {
@@ -143,6 +144,9 @@ export async function getHabitOrder(): Promise<number[]> {
   } catch { return []; }
 }
 export async function setHabitOrder(ids: number[]) { setSetting('challenge_order', JSON.stringify(ids)); }
+
+export async function getHabitSort(list: HabitList) { return parseHabitSort(list, store().settings[`habit_sort_${list}`]); }
+export async function setHabitSort(list: HabitList, sort: HabitSort) { setSetting(`habit_sort_${list}`, sort); }
 
 export async function listHabits() { return [...store().challenges].sort((a, b) => a.id - b.id); }
 export async function listAllRecords(): Promise<Record<number, DayRecord[]>> { return store().records; }

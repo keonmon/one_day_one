@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { getHabitOrder, getPrimaryHabitId, getPracticeDateChangesUsed, listAllRecords, listHabits, listPracticeEntries, setHabitOrder, setPrimaryHabitId } from '../data/database';
+import { getHabitOrder, getHabitSort, getPrimaryHabitId, getPracticeDateChangesUsed, listAllRecords, listHabits, listPracticeEntries,
+  setHabitOrder, setHabitSort, setPrimaryHabitId } from '../data/database';
 import { isArchived, type DayRecord, type Habit } from '../domain/challenge';
 import { applyPracticeDays, comparePracticeNewest, practiceEntryOrdinals, type HabitPractice, type PracticeChange } from '../domain/habitPractice';
+import type { HabitList, HabitSort } from '../domain/habitSort';
 
 export function useHabitData() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -21,6 +23,7 @@ export function useHabitData() {
   }, [entries]);
   const [order, setOrder] = useState<number[]>([]);
   const [savedPrimary, setSavedPrimary] = useState<number | null>(null);
+  const [sorts, setSorts] = useState<Record<HabitList, HabitSort>>({ home: 'manual', stats: 'manual', archive: 'manual' });
 
   const sorted = useMemo(() => {
     const rank = new Map(order.map((id, index) => [id, index]));
@@ -32,13 +35,15 @@ export function useHabitData() {
   const activeOrdered = useMemo(() => [...active].sort((a, b) => Number(b.id === primaryId) - Number(a.id === primaryId)), [active, primaryId]);
 
   const load = useCallback(async () => {
-    const [next, days, ids, primary, logs, used] = await Promise.all([
+    const [next, days, ids, primary, logs, used, home, stats, archive] = await Promise.all([
       listHabits(), listAllRecords(), getHabitOrder(), getPrimaryHabitId(), listPracticeEntries(), getPracticeDateChangesUsed(),
+      getHabitSort('home'), getHabitSort('stats'), getHabitSort('archive'),
     ]);
     setHabits(next);
     setPractice({ records: days, entries: logs.sort(comparePracticeNewest), dateChangesUsed: used });
     setOrder(ids);
     setSavedPrimary(primary);
+    setSorts({ home, stats, archive });
   }, []);
 
   function updateHabit(id: number, patch: Partial<Habit>) {
@@ -72,6 +77,11 @@ export function useHabitData() {
     setSavedPrimary(id);
   }
 
+  async function changeSort(list: HabitList, sort: HabitSort) {
+    await setHabitSort(list, sort);
+    setSorts(current => ({ ...current, [list]: sort }));
+  }
+
   async function move(id: number, step: number) {
     const index = activeOrdered.findIndex(habit => habit.id === id);
     const target = index + step;
@@ -84,5 +94,6 @@ export function useHabitData() {
     setOrder(next);
   }
 
-  return { habits: sorted, active: activeOrdered, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move };
+  return { habits: sorted, active: activeOrdered, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed,
+    primaryId, sorts, load, updateHabit, updatePractice, removeHabit, makePrimary, changeSort, move };
 }

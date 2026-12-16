@@ -9,6 +9,7 @@ import { HabitTitleError, habitTitleIssue, parseArchivePeriods, transferTitleKey
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
 import { demoHabits, uniqueDemoTitle } from './demoChallenges';
 import { parseSeenHabitBadges, SEEN_HABIT_BADGES_SETTING, type SeenHabitBadges } from '../domain/habitBadges';
+import { parseHabitSort, type HabitList, type HabitSort } from '../domain/habitSort';
 
 const DATABASE_NAME = 'one-day-one.db';
 const SCHEMA_VERSION = 3;
@@ -167,6 +168,11 @@ export async function getHabitOrder(): Promise<number[]> {
   }
 }
 export async function setHabitOrder(ids: number[]) { await (await database()).runAsync(SETTING, 'challenge_order', JSON.stringify(ids)); }
+
+export async function getHabitSort(list: HabitList) { return parseHabitSort(list, await getSetting(`habit_sort_${list}`)); }
+export async function setHabitSort(list: HabitList, sort: HabitSort) {
+  await (await database()).runAsync(SETTING, `habit_sort_${list}`, sort);
+}
 
 function periodsFromRow(row: { startDate: string; archive: string }) {
   const periods = parseArchivePeriods(JSON.parse(row.archive), row.startDate);

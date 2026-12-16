@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
+import { sortHabitRows, type HabitSort } from '../domain/habitSort';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
+import { HabitSortControl } from './HabitSortControl';
 import { blend, habitAccent } from './HabitVisuals';
+import { Icon } from './Icon';
 import { Button, Panel, styles, type Palette } from './ui';
 
-
-
-export function HabitOverview({ c, isDark, habits, records, today, period, onPeriod, onOpen }: {
-  c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>; today: string; onOpen: (id: number) => void;
+export function HabitOverview({ c, isDark, habits, records, today, primaryId, sort, onSort, period, onPeriod, onOpen }: {
+  c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>; today: string; primaryId: number | null;
+  sort: HabitSort; onSort: (sort: HabitSort) => Promise<void>; onOpen: (id: number, swipeIds: readonly number[]) => void;
   period: RatePeriod; onPeriod: (period: RatePeriod) => void;
 }) {
   const [showBadges, setShowBadges] = useState(false);
@@ -22,10 +24,12 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
   const rows = useMemo(() => habits.map(habit => {
     const days = records[habit.id] ?? [];
     const lifetime = habitStats(habit, days, today);
-    return { habit, lifetime, stats: start ? habitStats(habit, days, today, start) : lifetime,
+    return { habit, days, lifetime, stats: start ? habitStats(habit, days, today, start) : lifetime,
       history: habitRateHistory(habit, days, dates, today, start) };
   }), [dates, habits, records, start, today]);
-  const series = rows.map(({ habit, history }) => ({
+  const sorted = useMemo(() => sortHabitRows(rows, sort, today), [rows, sort, today]);
+  const swipeIds = sorted.map(({ habit }) => habit.id);
+  const series = sorted.map(({ habit, history }) => ({
     id: habit.id, label: habit.title, color: habitAccent(isDark, habit.color), points: history,
   }));
   const total = rows.reduce((sum, { stats }) => ({
@@ -50,12 +54,18 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
       <HabitRateChart c={c} label="습관별 실천율 비교" dates={dates} series={series} />
       <Text style={[styles.caption, { color: c.muted }]}>선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.</Text>
     </Panel>
-    {rows.map(({ habit, stats, lifetime }) => {
+    {rows.length > 0 && <HabitSortControl c={c} list="stats" value={sort} onChange={onSort} />}
+    {sorted.map(({ habit, stats, lifetime }) => {
       const color = habitAccent(isDark, habit.color);
       const buttonPalette = { ...c, ink: color, soft: blend(c.surface, color, isDark ? 0.16 : 0.1) };
       return <Panel c={c} key={habit.id}>
-        <Button c={buttonPalette} label={habit.title} icon="chevron-right"
-          accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id)} />
+        <View style={styles.row}>
+          {habit.id === primaryId && <View accessible accessibilityLabel="대표 습관">
+            <Icon name="star-filled" color={c.primaryStar} size={16} />
+          </View>}
+          <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
+            accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id, swipeIds)} />
+        </View>
         <RateBar c={c} color={color} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
         <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일 · 총 {stats.times}회</Text>
 
@@ -80,6 +90,7 @@ function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label:
 
 const s = StyleSheet.create({
   stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4 },
+  habitButton: { flex: 1 },
   rate: { gap: 5 },
   track: { height: 9, borderRadius: 5, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 5 },
