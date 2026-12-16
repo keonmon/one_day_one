@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
-import { habitAccent } from './HabitVisuals';
+import { blend, habitAccent } from './HabitVisuals';
 import { Button, Panel, styles, type Palette } from './ui';
 
 
@@ -51,9 +51,12 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
       <Text style={[styles.caption, { color: c.muted }]}>선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.</Text>
     </Panel>
     {rows.map(({ habit, stats, lifetime }) => {
+      const color = habitAccent(isDark, habit.color);
+      const buttonPalette = { ...c, ink: color, soft: blend(c.surface, color, isDark ? 0.16 : 0.1) };
       return <Panel c={c} key={habit.id}>
-        <Button c={c} label={habit.title} icon="chevron-right" accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id)} />
-        <RateBar c={c} color={habitAccent(isDark, habit.color)} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
+        <Button c={buttonPalette} label={habit.title} icon="chevron-right"
+          accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id)} />
+        <RateBar c={c} color={color} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
         <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일 · 총 {stats.times}회</Text>
 
         <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />

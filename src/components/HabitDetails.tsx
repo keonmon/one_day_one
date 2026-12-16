@@ -16,11 +16,10 @@ import { Button, Panel, styles, type Palette } from './ui';
 type ReminderDraft = { id?: number; time: string; message: string };
 
 export function HabitDetails({ c, isDark, habit, records, today, permission, onPermission, onColor, onArchive, onDelete,
-  failures, onReminderSync, primary, onPrimary }: {
+  failures, onReminderSync }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; permission: ReminderPermission;
   onPermission: () => Promise<ReminderPermission>; onColor: (color: HabitColor) => Promise<void>; onArchive: (archive: boolean) => Promise<void>;
   onDelete: () => Promise<void>; failures: ReminderScheduleFailure[]; onReminderSync: () => Promise<boolean>;
-  primary: boolean; onPrimary: () => Promise<void>;
 }) {
   const [rows, setRows] = useState<ChallengeReminder[]>([]);
   const [scheduled, setScheduled] = useState<Set<number> | null>(null);
@@ -163,9 +162,6 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
       </View> : <Button c={c} label="알림 추가" icon="plus" disabled={busy} onPress={() => setDraft({ time: '20:00', message: DEFAULT_REMINDER_MESSAGE })} />)}
     </Panel>
     <Panel c={c}>
-      {!archived && <View style={styles.wrap}>
-        <Button c={c} label={primary ? '대표 습관' : '대표로 설정'} icon="star" disabled={busy || primary} onPress={() => void run(onPrimary)} />
-      </View>}
       <Button c={c} label={archived ? '보관함에서 꺼내기' : '보관하기'} icon="bookmark" disabled={busy}
         onPress={() => void run(() => onArchive(!archived))} />
       <Button c={c} label="습관 삭제" tone="danger" disabled={busy} onPress={() => {

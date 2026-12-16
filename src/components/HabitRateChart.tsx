@@ -78,7 +78,7 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
             accessibilityState={{ checked: selected, disabled: rate == null }} aria-checked={selected}
             disabled={rate == null}
             onPress={() => toggleSeries(item.id)}
-            style={[s.legendItem, { borderColor: selected ? c.accent : c.line, backgroundColor: selected ? c.accentSoft : c.surface }]}>
+            style={[s.legendItem, { borderColor: selected ? item.color : c.line, backgroundColor: selected ? c.soft : c.surface }]}>
             <View style={[s.sample, { backgroundColor: selected ? item.color : c.line }]} />
             <Text numberOfLines={1} style={[styles.caption, s.legendLabel, { color: c.ink }]}>{item.label}</Text>
             <Text style={[styles.caption, { color: c.muted }]}>{rateLabel}</Text>

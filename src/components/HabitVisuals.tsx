@@ -39,6 +39,7 @@ export function practiceShade(surface: string, accent: string, count: number) {
 }
 
 export function emptyDayColor(isDark: boolean) { return isDark ? '#35363A' : '#E9E9E7'; }
+export function graphZeroDayColor(isDark: boolean) { return isDark ? '#3E4046' : '#DFE0DE'; }
 export function outOfScopeDayColor(isDark: boolean) { return isDark ? '#292A2E' : '#F4F4F3'; }
 
 export function dayTextColor(background: string) {
@@ -64,7 +65,7 @@ export function ColorPicker({ c, isDark, value, onChange, disabled }: {
           backgroundColor: selected ? c.accentSoft : c.surface }]}>
         <View style={s.sample} aria-hidden>
           {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
-            backgroundColor: count ? practiceShade(c.surface, accent, count) : emptyDayColor(isDark),
+            backgroundColor: count ? practiceShade(c.surface, accent, count) : graphZeroDayColor(isDark),
           }]} />)}
         </View>
         {selected && <View style={[s.sampleCheck, { backgroundColor: c.accent }]}>
@@ -153,7 +154,7 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
                   const outOfScope = date < habit.startDate || (!count && isPausedOn(habit, date));
                   return <View key={date} style={[s.cell, {
                     backgroundColor: outOfScope ? outOfScopeDayColor(isDark)
-                      : count ? practiceShade(c.surface, accent, count) : emptyDayColor(isDark),
+                      : count ? practiceShade(c.surface, accent, count) : graphZeroDayColor(isDark),
                   }]} />;
                 })}</View>
               </View>;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { ActivityIndicator, BackHandler, Modal, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -33,7 +33,7 @@ import { useReducedMotion } from './src/components/useReducedMotion';
 import { useThemeTransition } from './src/components/useThemeTransition';
 
 type Screen = { type: 'home' | 'archive' | 'stats' | 'practice' | 'create' | 'settings' | 'preview' }
-  | { type: 'calendar'; id: number; initialDate?: string } | { type: 'detail'; id: number };
+  | { type: 'calendar'; id: number; initialDate?: string; swipeIds?: readonly number[] } | { type: 'detail'; id: number };
 const HOME: Screen = { type: 'home' };
 const EMPTY_RECORDS: DayRecord[] = [];
 const EMPTY_ENTRIES: HabitPractice[] = [];
@@ -60,6 +60,7 @@ function AppContent() {
   const [editEntryId, setEditEntryId] = useState<number>();
   const [cancelPractice, setCancelPractice] = useState<{ id: number; date: string }>();
   const feedbackKey = useRef(0);
+  const savingPrimary = useRef(false);
   const launchTarget = useRef<React.ComponentRef<typeof View>>(null);
   const launchInert = useWebInert(launchVisible);
   const { habits, active, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, load, updateHabit, updatePractice, removeHabit, makePrimary, move } = useHabitData();
@@ -71,7 +72,13 @@ function AppContent() {
   const setup = onboarded === false || preview || screen.type === 'create';
   const selected = 'id' in screen ? habits.find(habit => habit.id === screen.id) : undefined;
   const selectedRecords = selected ? records[selected.id] ?? EMPTY_RECORDS : EMPTY_RECORDS;
-  const calendarHabits = selected && isArchived(selected) ? archived : active;
+  const calendarGroup = selected && isArchived(selected) ? archived : active;
+  const swipeIds = screen.type === 'calendar' ? screen.swipeIds : undefined;
+  const calendarHabits = useMemo(() => {
+    if (!swipeIds) return calendarGroup;
+    const byId = new Map(calendarGroup.map(habit => [habit.id, habit]));
+    return swipeIds.flatMap(id => byId.get(id) ?? []);
+  }, [calendarGroup, swipeIds]);
   const editingEntry = editEntryId === undefined ? undefined : entries.find(entry => entry.id === editEntryId);
   const editingHabit = editingEntry && habits.find(habit => habit.id === editingEntry.habitId);
   const ads = useAdMob(onboarded === true && !preview);
@@ -195,6 +202,15 @@ function AppContent() {
     if (!await syncReminders()) setNotice('습관을 삭제했어요. 설정에서 알림 정리를 다시 시도해 주세요.');
   }
 
+  async function choosePrimary(id: number) {
+    if (savingPrimary.current || id === primaryId) return;
+    savingPrimary.current = true;
+    setNotice('');
+    try { await makePrimary(id); }
+    catch { setNotice('대표 습관을 저장하지 못했어요. 다시 시도해 주세요.'); }
+    finally { savingPrimary.current = false; }
+  }
+
   const template = onboarded === null ? <View style={s.center}>
     {notice ? <><Text style={{ color: c.ink }}>{notice}</Text><Button c={c} label="다시 시도" onPress={initialize} /></> : <ActivityIndicator color={c.accent} />}
   </View> : setup ? <HabitSetup key={preview ? 'preview' : onboarded ? 'create' : 'onboarding'} c={c} isDark={isDark}
@@ -203,7 +219,8 @@ function AppContent() {
     : screen.type === 'home' || screen.type === 'archive' ? <HabitHome key={screen.type} c={c} isDark={isDark}
       habits={screen.type === 'archive' ? archived : active} records={records} today={today}
       remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)} archived={screen.type === 'archive'} primaryId={primaryId}
-      onOpen={(id, initialDate) => push({ type: 'calendar', id, initialDate })} onCreate={() => push({ type: 'create' })} onMove={move} />
+      onOpen={(id, initialDate, swipeIds) => push({ type: 'calendar', id, initialDate, swipeIds })}
+      onCreate={() => push({ type: 'create' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={id => push({ type: 'calendar', id })} />
     : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
@@ -220,8 +237,11 @@ function AppContent() {
         const id = calendarHabits[index]?.id;
         if (id === undefined) return;
         setFeedback(undefined);
-        setRoutes(current => current.at(-1)?.type === 'calendar'
-          ? [...current.slice(0, -1), { type: 'calendar', id }] : current);
+        setRoutes(current => {
+          const previous = current.at(-1);
+          return previous?.type === 'calendar' && previous.id !== id
+            ? [...current.slice(0, -1), { type: 'calendar', id, swipeIds: previous.swipeIds }] : current;
+        });
       }}>
       {calendarHabits.map(habit => <HabitCalendar key={habit.id} c={c} isDark={isDark} habit={habit} records={records[habit.id] ?? EMPTY_RECORDS}
         today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
@@ -231,13 +251,13 @@ function AppContent() {
           ? practiceExits.findLast(item => item.scrollBeforeExit && item.entry.habitId === habit.id)?.entry.id : undefined}
         reduceMotion={reduceMotion} onEntered={finishCalendarEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId}
         onRecord={() => void record(habit.id, today, 1)} onCancelRecord={() => setCancelPractice({ id: habit.id, date: today })}
+        primary={habit.id === primaryId} onPrimary={() => void choosePrimary(habit.id)}
         onDetails={() => push({ type: 'detail', id: habit.id })} />)}
     </HabitPager>
     : screen.type === 'detail' && selected ? <HabitDetails key={selected.id} c={c} isDark={isDark} habit={selected} records={selectedRecords} today={today}
       permission={permission} onPermission={() => refreshPermission(true)} failures={reminderScheduleFailures} onReminderSync={syncReminders}
       onColor={async color => { await setHabitColor(selected.id, color); updateHabit(selected.id, { color }); }}
-      onArchive={value => archiveHabit(selected.id, value)} onDelete={() => remove(selected.id, isArchived(selected))}
-      primary={selected.id === primaryId} onPrimary={() => makePrimary(selected.id)} />
+      onArchive={value => archiveHabit(selected.id, value)} onDelete={() => remove(selected.id, isArchived(selected))} />
     : <View style={s.center}><Button c={c} label="홈으로" onPress={goHome} /></View>;
 
   return <View style={s.fill}>

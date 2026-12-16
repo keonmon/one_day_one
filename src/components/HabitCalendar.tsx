@@ -6,6 +6,7 @@ import type { HabitPractice } from '../domain/habitPractice';
 import { HabitPracticeRow, PRACTICE_ROW_GAP, PRACTICE_ROW_MIN_HEIGHT, practiceRowsWithExits, type ExitingPractice } from './HabitPracticeLog';
 import { dayTextColor, emptyDayColor, habitAccent, practiceShade, WEEKDAYS } from './HabitVisuals';
 import { HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
+import { Icon } from './Icon';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 function shiftMonth(month: string, offset: number) {
@@ -19,12 +20,12 @@ export const PRACTICE_SCROLL_TIMEOUT_MS = 650;
 const SCROLL_TOLERANCE = 4;
 
 export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, exits, entryOrdinals, newEntryId, scrollExitId, reduceMotion,
-  onEntered, onExited, onEdit, onRecord, onCancelRecord, onDetails }: {
+  onEntered, onExited, onEdit, onRecord, onCancelRecord, onDetails, primary, onPrimary }: {
   c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
   entries: HabitPractice[]; exits: readonly ExitingPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
   scrollExitId?: number;
   onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
-  onRecord: () => void; onCancelRecord: () => void; onDetails: () => void;
+  onRecord: () => void; onCancelRecord: () => void; onDetails: () => void; primary: boolean; onPrimary: () => void;
 }) {
   const [selected, setSelected] = useState(initialDate);
   const [month, setMonth] = useState(initialDate.slice(0, 7));
@@ -40,6 +41,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const scrollKey = scrollExitId !== undefined ? `exit:${scrollExitId}` : `enter:${newEntryId}`;
   const scrollIndex = scrollEntryId === undefined ? -1 : rows.findIndex(entry => entry.id === scrollEntryId);
   const accent = habitAccent(isDark, habit.color);
+  const archived = isArchived(habit);
   const counts = useMemo(() => new Map(records.map(record => [record.date, record.count])), [records]);
   const stats = useMemo(() => habitStats(habit, records, today), [habit, records, today]);
   const monthFirst = `${month}-01`;
@@ -112,9 +114,14 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     <Panel c={c}>
       <View style={s.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{habit.title}</Text>
+        {!archived && <ActionPressable accessibilityRole="button" accessibilityLabel={primary ? '대표 습관' : '대표로 설정'}
+          accessibilityState={{ selected: primary }} onPress={primary ? undefined : onPrimary}
+          style={[styles.button, styles.iconButton, { backgroundColor: c.soft }]}>
+          <Icon name={primary ? 'star-filled' : 'star'} color={primary ? c.primaryStar : c.ink} size={20} />
+        </ActionPressable>}
         <Button c={c} label="상세" icon="settings" onPress={onDetails} />
       </View>
-      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{isArchived(habit) ? ' · 보관 중' : ''}</Text>
+      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{archived ? ' · 보관 중' : ''}</Text>
       <Text style={[styles.bodyText, { color: c.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
       <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       <ActionPressable accessibilityRole="button" onPress={() => setShowBadges(true)} style={s.badgeLink}>
@@ -124,7 +131,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     <Panel c={c}>
       <View style={s.titleRow}>
         <Text accessibilityLiveRegion="polite" style={[styles.section, { color: c.ink, flex: 1 }]}>{selected === today ? '오늘' : selected} · {statusText}</Text>
-        {selected === today && entries.length > 0 && <Button c={c} label="메모 보기" icon="edit"
+        {selected === today && entries.length > 0 && <Button c={c} label="타임라인" icon="clock"
           onPress={() => list.current?.scrollToOffset({ offset: memoOffset.current, animated: !reduceMotion })} />}
         {selected !== today && <Button c={c} label="오늘 보기" onPress={() => { setMonth(today.slice(0, 7)); setSelected(today); }} />}
       </View>
@@ -166,7 +173,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
       ))}
     </Panel>
     <Text accessibilityRole="header" onLayout={event => { memoOffset.current = event.nativeEvent.layout.y; }}
-      style={[styles.section, { color: c.ink }]}>실천 메모</Text>
+      style={[styles.section, { color: c.ink }]}>타임라인</Text>
   </View>;
 
   const calendar = <FlatList ref={list} testID="habit-calendar-list" style={s.list} data={rows} keyExtractor={entry => String(entry.id)}

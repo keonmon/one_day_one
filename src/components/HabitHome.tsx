@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { canRecordToday, habitStats, type DayRecord, type Habit } from '../domain/challenge';
-import { emptyDayColor, habitAccent, HabitHistoryGraph, outOfScopeDayColor, practiceShade } from './HabitVisuals';
+import { graphZeroDayColor, habitAccent, HabitHistoryGraph, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
 import { HabitStreaks } from './HabitMilestones';
 import { HabitOrderEditor } from './HabitOrderEditor';
@@ -12,7 +12,8 @@ const EMPTY_RECORDS: DayRecord[] = [];
 export function HabitHome({ c, isDark, habits, records, today, remainingOnly, onToggleRemaining, archived, primaryId, onOpen, onCreate, onMove }: {
   c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>;
   today: string; remainingOnly: boolean; onToggleRemaining: () => void; archived: boolean; primaryId: number | null;
-  onOpen: (id: number, initialDate?: string) => void; onCreate: () => void; onMove: (id: number, step: number) => Promise<void>;
+  onOpen: (id: number, initialDate?: string, swipeIds?: readonly number[]) => void;
+  onCreate: () => void; onMove: (id: number, step: number) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,8 +40,10 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
     finally { saving.current = false; setBusy(false); }
   }
 
-  const visibleHabits = !archived && remainingOnly ? habits.filter(habit => canRecordToday(habit, today)
+  const showingRemaining = !archived && remainingOnly;
+  const visibleHabits = showingRemaining ? habits.filter(habit => canRecordToday(habit, today)
     && !records[habit.id]?.some(record => record.date === today && record.count > 0)) : habits;
+  const swipeIds = showingRemaining ? visibleHabits.map(habit => habit.id) : undefined;
   if (editing) return <View style={[styles.body, s.editor]}>
     <View style={s.titleRow}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink, flex: 1 }]}>습관 순서 변경</Text>
@@ -59,23 +62,14 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
       </View>
       {(habits.length > 0 || !archived) && <View style={s.controls}>
         <View testID="habit-history-legend" accessible style={s.legend}
-          accessibilityLabel="가장 옅은 회색은 대상 아님, 그보다 또렷한 회색은 미실천이에요. 실천 색은 횟수에 따라 네 단계로 달라져요.">
-          <View style={s.legendGroup} aria-hidden>
-            <View style={[s.legendCell, { backgroundColor: outOfScopeDayColor(isDark) }]} />
-            <Text style={[s.legendLabel, { color: c.muted }]}>대상 아님</Text>
+          accessibilityLabel="실천 횟수 범례. 회색은 0회, 이어지는 네 칸은 1회부터 4회 이상이에요.">
+          <View style={s.swatches} aria-hidden>
+            <View style={[s.legendCell, { backgroundColor: graphZeroDayColor(isDark) }]} />
+            {[1, 2, 3, 4].map(count => <View key={count} style={[s.legendCell, {
+              backgroundColor: practiceShade(c.surface, c.accent, count),
+            }]} />)}
           </View>
-          <View style={s.legendGroup} aria-hidden>
-            <View style={[s.legendCell, { backgroundColor: emptyDayColor(isDark) }]} />
-            <Text style={[s.legendLabel, { color: c.muted }]}>미실천</Text>
-          </View>
-          <View style={s.legendGroup} aria-hidden>
-            <View style={s.swatches}>
-              {[1, 2, 3, 4].map(count => <View key={count} style={[s.legendCell, {
-                backgroundColor: practiceShade(c.surface, c.accent, count),
-              }]} />)}
-            </View>
-            <Text style={[s.legendLabel, { color: c.muted }]}>1회 → 4회+</Text>
-          </View>
+          <Text style={[s.legendLabel, { color: c.muted }]}>0회 → 4회+</Text>
         </View>
         {!archived && <Button c={c} label="오늘 남은 실천" icon={remainingOnly ? 'check' : undefined}
           pressed={remainingOnly} tone="outline" onPress={onToggleRemaining} />}
@@ -95,14 +89,15 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
       const count = days.find(record => record.date === today)?.count ?? 0;
       return <Panel c={c} style={s.card}>
         <ActionPressable accessibilityRole="button" accessibilityLabel={`${item.title} 캘린더 열기`}
-          onPress={() => onOpen(item.id)} onLongPress={editOrder} style={s.cardHeading}>
+          onPress={() => onOpen(item.id, undefined, swipeIds)} onLongPress={editOrder} style={s.cardHeading}>
           <View aria-hidden style={[s.colorMark, { backgroundColor: accent }]} />
           <Text numberOfLines={2} style={[styles.section, s.cardTitle, { color: c.ink }]}>{item.title}</Text>
           {!archived && primaryId === item.id && <Icon name="star-filled" color={c.primaryStar} size={15} />}
           {!archived && <Text style={[styles.caption, { color: c.muted }]}>오늘 {count}회</Text>}
           <Icon name="chevron-right" color={c.muted} size={17} />
         </ActionPressable>
-        <HabitHistoryGraph c={c} isDark={isDark} habit={item} records={days} today={today} onOpen={date => onOpen(item.id, date)} onLongPress={editOrder} />
+        <HabitHistoryGraph c={c} isDark={isDark} habit={item} records={days} today={today}
+          onOpen={date => onOpen(item.id, date, swipeIds)} onLongPress={editOrder} />
         <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       </Panel>;
     }} />;
@@ -114,8 +109,7 @@ const s = StyleSheet.create({
   header: { gap: 13, marginBottom: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  legend: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
-  legendGroup: { alignItems: 'center', gap: 3 },
+  legend: { alignItems: 'center', gap: 3 },
   legendLabel: { fontSize: 11, lineHeight: 16 },
   swatches: { flexDirection: 'row', gap: 3 },
   legendCell: { width: 11, height: 11, borderRadius: 3 },
