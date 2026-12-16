@@ -62,15 +62,15 @@ export function HabitOverview({ c, isDark, habits, records, today, period, onPer
   </ScrollView>;
 }
 
-function RateBar({ c, color = c.ink, label, rate }: { c: Palette; color?: string; label: string; rate: number | null }) {
+function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label: string; rate: number | null }) {
   const value = rate === null ? '집계 전' : `${rate}%`;
   return <View accessible accessibilityLabel={`${label} ${value}`} style={s.rate}>
     <View style={styles.row}>
       <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{label}</Text>
-      <Text style={[styles.section, { color: c.ink }]}>{value}</Text>
+      <Text style={[styles.section, { color: !color && rate !== null ? c.accent : c.ink }]}>{value}</Text>
     </View>
     <View aria-hidden style={[s.track, { backgroundColor: c.line }]}>
-      {rate !== null && <View style={[s.fill, { backgroundColor: color, width: `${rate}%` }]} />}
+      {rate !== null && <View style={[s.fill, { backgroundColor: color ?? c.accent, width: `${rate}%` }]} />}
     </View>
   </View>;
 }

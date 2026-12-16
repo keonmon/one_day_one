@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { canRecordToday, habitStats, type DayRecord, type Habit } from '../domain/challenge';
-import { emptyDayColor, habitAccent, HabitHistoryGraph, practiceShade } from './HabitVisuals';
+import { emptyDayColor, habitAccent, HabitHistoryGraph, outOfScopeDayColor, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
 import { HabitStreaks } from './HabitMilestones';
 import { HabitOrderEditor } from './HabitOrderEditor';
@@ -58,12 +58,24 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
           : <Button c={c} label="새 습관 만들기" icon="plus" tone="primary" onPress={onCreate} />}
       </View>
       {(habits.length > 0 || !archived) && <View style={s.controls}>
-        <View accessible style={s.legend} accessibilityLabel="실천 횟수가 많을수록 진한색, 연한 회색은 미기록">
-          <View style={s.swatches} accessible={false}>
-            <View style={[s.legendCell, { backgroundColor: emptyDayColor(isDark) }]} />
-            {[1, 2, 3, 4].map(count => <View key={count} style={[s.legendCell, { backgroundColor: practiceShade(c.surface, c.ink, count) }]} />)}
+        <View testID="habit-history-legend" accessible style={s.legend}
+          accessibilityLabel="가장 옅은 회색은 대상 아님, 그보다 또렷한 회색은 미실천이에요. 실천 색은 횟수에 따라 네 단계로 달라져요.">
+          <View style={s.legendGroup} aria-hidden>
+            <View style={[s.legendCell, { backgroundColor: outOfScopeDayColor(isDark) }]} />
+            <Text style={[s.legendLabel, { color: c.muted }]}>대상 아님</Text>
           </View>
-          <Text style={[styles.caption, { color: c.muted }]}>미기록 → 4회 이상</Text>
+          <View style={s.legendGroup} aria-hidden>
+            <View style={[s.legendCell, { backgroundColor: emptyDayColor(isDark) }]} />
+            <Text style={[s.legendLabel, { color: c.muted }]}>미실천</Text>
+          </View>
+          <View style={s.legendGroup} aria-hidden>
+            <View style={s.swatches}>
+              {[1, 2, 3, 4].map(count => <View key={count} style={[s.legendCell, {
+                backgroundColor: practiceShade(c.surface, c.accent, count),
+              }]} />)}
+            </View>
+            <Text style={[s.legendLabel, { color: c.muted }]}>1회 → 4회+</Text>
+          </View>
         </View>
         {!archived && <Button c={c} label="오늘 남은 실천" icon={remainingOnly ? 'check' : undefined}
           pressed={remainingOnly} tone="outline" onPress={onToggleRemaining} />}
@@ -102,7 +114,9 @@ const s = StyleSheet.create({
   header: { gap: 13, marginBottom: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  legend: { gap: 3, alignItems: 'flex-start' },
+  legend: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
+  legendGroup: { alignItems: 'center', gap: 3 },
+  legendLabel: { fontSize: 11, lineHeight: 16 },
   swatches: { flexDirection: 'row', gap: 3 },
   legendCell: { width: 11, height: 11, borderRadius: 3 },
   card: { paddingTop: 7, paddingBottom: 8, gap: 5 },

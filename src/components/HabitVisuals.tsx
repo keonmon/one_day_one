@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   addDays, dayNumber, DEFAULT_HABIT_COLOR, HABIT_COLORS, isPausedOn, mondayIndex, type DayRecord, type Habit, type HabitColor,
 } from '../domain/challenge';
@@ -13,6 +13,7 @@ const COLUMN = CELL + GAP;
 const WEEKS_PER_PAGE = 13;
 const PAGE_WIDTH = WEEKS_PER_PAGE * COLUMN;
 const INITIAL_PAGES = 4;
+const MINIMUM_HISTORY_WEEKS = 52;
 
 const FALLBACK_HABIT_COLOR = HABIT_COLORS.find(option => option.id === DEFAULT_HABIT_COLOR) ?? HABIT_COLORS[0];
 
@@ -38,6 +39,7 @@ export function practiceShade(surface: string, accent: string, count: number) {
 }
 
 export function emptyDayColor(isDark: boolean) { return isDark ? '#35363A' : '#E9E9E7'; }
+export function outOfScopeDayColor(isDark: boolean) { return isDark ? '#292A2E' : '#F4F4F3'; }
 
 export function dayTextColor(background: string) {
   const rgb = Number.parseInt(background.slice(1), 16);
@@ -58,15 +60,15 @@ export function ColorPicker({ c, isDark, value, onChange, disabled }: {
       const accent = isDark ? color.dark : color.light;
       return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
         accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
-        onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? c.muted : c.line,
-          backgroundColor: selected ? c.soft : c.surface }]}>
+        onPress={() => onChange(color.id)} style={[s.colorChoice, { borderColor: selected ? c.accent : c.line,
+          backgroundColor: selected ? c.accentSoft : c.surface }]}>
         <View style={s.sample} aria-hidden>
           {[0, 1, 3, 2, 4, 1].map((count, index) => <View key={index} style={[s.sampleCell, {
             backgroundColor: count ? practiceShade(c.surface, accent, count) : emptyDayColor(isDark),
           }]} />)}
         </View>
-        {selected && <View style={[s.sampleCheck, { backgroundColor: c.ink }]}>
-          <Icon name="check" color={c.surface} size={9} />
+        {selected && <View style={[s.sampleCheck, { backgroundColor: c.accent }]}>
+          <Icon name="check" color={c.onAccent} size={9} />
         </View>}
         <Text style={[styles.caption, { color: c.ink }]}>{color.label}</Text>
       </ActionPressable>;
@@ -79,64 +81,86 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
 }) {
   const accent = habitAccent(isDark, habit.color);
   const [loadedPages, setLoadedPages] = useState(INITIAL_PAGES);
-  const [visibleYear, setVisibleYear] = useState(today.slice(0, 4));
-  const viewport = useRef(0);
-  const position = useRef(0);
+  const [width, setWidth] = useState(0);
+  const [scrollOffset, setScrollOffset] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const monthLabelWidth = Math.ceil(32 * Math.max(fontScale, 1));
+  const headerHeight = Math.ceil(20 * Math.max(fontScale, 1));
   const latestWeek = addDays(today, -mondayIndex(today));
-  const firstWeek = addDays(habit.startDate, -mondayIndex(habit.startDate));
-  const totalWeeks = Math.max(1, (dayNumber(firstWeek, latestWeek) - 1) / 7 + 1);
+  const startWeek = addDays(habit.startDate, -mondayIndex(habit.startDate));
+  const recentBoundary = addDays(latestWeek, -(MINIMUM_HISTORY_WEEKS - 1) * 7);
+  const firstWeek = startWeek < recentBoundary ? startWeek : recentBoundary;
+  const totalWeeks = (dayNumber(firstWeek, latestWeek) - 1) / 7 + 1;
   const pageCount = Math.ceil(totalWeeks / WEEKS_PER_PAGE);
   const loadedCount = Math.min(loadedPages, pageCount);
   const pages = useMemo(() => Array.from({ length: loadedCount }, (_, index) => index), [loadedCount]);
   const counts = useMemo(() => new Map(records.map(record => [record.date, record.count])), [records]);
 
-  function updateYear(offset: number, width: number) {
-    const week = Math.min(totalWeeks - 1, Math.floor((Math.max(0, offset) + Math.min(width, totalWeeks * COLUMN) / 2) / COLUMN));
-    const lastDay = addDays(latestWeek, 6 - week * 7);
-    setVisibleYear((lastDay > today ? today : lastDay).slice(0, 4));
+  const loadedWeeks = Math.min(totalWeeks, loadedCount * WEEKS_PER_PAGE);
+  const offset = Math.max(0, Math.min(scrollOffset, loadedWeeks * COLUMN - width));
+  const weekAtCenter = Math.min(loadedWeeks - 1, Math.floor((offset + width / 2) / COLUMN));
+  const dateAtCenter = addDays(latestWeek, 6 - weekAtCenter * 7);
+  const visibleYear = (dateAtCenter > today ? today : dateAtCenter).slice(0, 4);
+  const monthLabels: { month: string; left: number }[] = [];
+  if (width >= monthLabelWidth) {
+    const oldestVisible = Math.min(loadedWeeks - 1, Math.ceil((offset + width) / COLUMN) - 1);
+    let nextLabelLeft = width;
+    for (let week = Math.floor(offset / COLUMN); week <= oldestVisible; week++) {
+      const monday = addDays(latestWeek, -week * 7);
+      const sunday = addDays(monday, 6);
+      const month = (sunday > today ? today : sunday).slice(0, 7);
+      if (`${month}-01` < monday && week !== oldestVisible) continue;
+      const left = Math.max(0, Math.min(width - monthLabelWidth, width + offset - (week + 1) * COLUMN));
+      // Reserve room for the entire label inside the viewport. Keep the newer label when two are close.
+      if (left + monthLabelWidth > nextLabelLeft) continue;
+      monthLabels.push({ month, left });
+      nextLabelLeft = left;
+    }
   }
 
   return <View style={s.graph}>
     <View style={s.dayLabels}>
-      <Text testID="habit-graph-year" accessibilityLabel={`${visibleYear}년 기록`} style={[s.yearLabel, { color: c.ink }]}>{visibleYear}</Text>
+      <Text testID="habit-graph-year" accessibilityLabel={`${visibleYear}년 기록`} style={[s.yearLabel, { color: c.ink, height: headerHeight }]}>{visibleYear}</Text>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.week}>
         {WEEKDAYS.map(day => <Text key={day} style={[s.axis, { color: c.muted }]}>{day}</Text>)}
       </View>
     </View>
-    <FlatList testID="habit-history-scroll" horizontal inverted nestedScrollEnabled showsHorizontalScrollIndicator
-      data={pages} keyExtractor={String} initialNumToRender={INITIAL_PAGES} windowSize={5} removeClippedSubviews={false}
-      onEndReachedThreshold={0.65} onEndReached={() => setLoadedPages(current => Math.min(pageCount, current + INITIAL_PAGES))}
-      getItemLayout={(_, index) => ({ index, length: Math.min(WEEKS_PER_PAGE, totalWeeks - index * WEEKS_PER_PAGE) * COLUMN, offset: index * PAGE_WIDTH })}
-      onLayout={event => {
-        viewport.current = event.nativeEvent.layout.width;
-        updateYear(position.current, viewport.current);
-      }}
-      onScroll={event => {
-        position.current = event.nativeEvent.contentOffset.x;
-        updateYear(position.current, viewport.current);
-      }} scrollEventThrottle={32} style={s.graphScroll} contentContainerStyle={s.graphScrollBody}
-      renderItem={({ item: page }) => {
-        const newest = page * WEEKS_PER_PAGE;
-        const weeks = Math.min(WEEKS_PER_PAGE, totalWeeks - newest);
-        const end = addDays(latestWeek, 6 - newest * 7);
-        return <Pressable testID="habit-history-page" onPress={() => onOpen(end > today ? today : end)}
-          onLongPress={onLongPress} accessible={false} tabIndex={-1} style={s.columns}>
-          {Array.from({ length: weeks }, (_, index) => {
-            const monday = addDays(latestWeek, -(newest + weeks - 1 - index) * 7);
-            const dates = WEEKDAYS.map((_, day) => addDays(monday, day));
-            const label = dates.find(date => date >= habit.startDate && date <= today && (date.endsWith('-01') || date === habit.startDate));
-            return <View key={monday} style={s.column} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <View style={s.monthLabels}>{label && <Text style={[s.monthLabel, { color: c.muted }]}>{Number(label.slice(5, 7))}월</Text>}</View>
-              <View style={s.week}>{dates.map(date => {
-                const count = counts.get(date);
-                const color = date < habit.startDate || date > today ? 'transparent'
-                  : count ? practiceShade(c.surface, accent, count) : isPausedOn(habit, date) ? 'transparent' : emptyDayColor(isDark);
-                return <View key={date} style={[s.cell, { backgroundColor: color }]} />;
-              })}</View>
-            </View>;
-          })}
-        </Pressable>;
-      }} />
+    <View style={s.graphScroll} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      <View style={{ height: headerHeight }}>
+        {monthLabels.map(({ month, left }) => <Text key={month} testID="habit-graph-month"
+          style={[s.monthLabel, { left, width: monthLabelWidth, color: c.muted }]}>{Number(month.slice(5, 7))}월</Text>)}
+      </View>
+      <FlatList testID="habit-history-scroll" horizontal inverted nestedScrollEnabled showsHorizontalScrollIndicator
+        data={pages} keyExtractor={String} initialNumToRender={INITIAL_PAGES} windowSize={5} removeClippedSubviews={false}
+        onEndReachedThreshold={0.65} onEndReached={() => setLoadedPages(current => Math.min(pageCount, current + INITIAL_PAGES))}
+        getItemLayout={(_, index) => ({ index, length: Math.min(WEEKS_PER_PAGE, totalWeeks - index * WEEKS_PER_PAGE) * COLUMN, offset: index * PAGE_WIDTH })}
+        onScroll={event => setScrollOffset(event.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={32} contentContainerStyle={s.graphScrollBody}
+        renderItem={({ item: page }) => {
+          const newest = page * WEEKS_PER_PAGE;
+          const weeks = Math.min(WEEKS_PER_PAGE, totalWeeks - newest);
+          const end = addDays(latestWeek, 6 - newest * 7);
+          const firstDate = habit.startDate < today ? habit.startDate : today;
+          return <Pressable testID="habit-history-page" onPress={() => onOpen(end > today ? today : end < firstDate ? firstDate : end)}
+            onLongPress={onLongPress} accessible={false} tabIndex={-1} style={s.columns}>
+            {Array.from({ length: weeks }, (_, index) => {
+              const monday = addDays(latestWeek, -(newest + weeks - 1 - index) * 7);
+              const dates = WEEKDAYS.map((_, day) => addDays(monday, day));
+              return <View key={monday} style={s.column} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <View style={s.week}>{dates.map(date => {
+                  const count = counts.get(date);
+                  if (date > today) return <View key={date} style={s.cell} />;
+                  const outOfScope = date < habit.startDate || (!count && isPausedOn(habit, date));
+                  return <View key={date} style={[s.cell, {
+                    backgroundColor: outOfScope ? outOfScopeDayColor(isDark)
+                      : count ? practiceShade(c.surface, accent, count) : emptyDayColor(isDark),
+                  }]} />;
+                })}</View>
+              </View>;
+            })}
+          </Pressable>;
+        }} />
+    </View>
   </View>;
 });
 
@@ -149,12 +173,11 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center' },
   graph: { flexDirection: 'row', gap: 6, minWidth: 0 },
   dayLabels: { width: 30 },
-  yearLabel: { height: 20, fontSize: 10, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  yearLabel: { fontSize: 10, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
   axis: { height: CELL, lineHeight: CELL, fontSize: 9, textAlign: 'center' },
   graphScroll: { flex: 1, minWidth: 0 },
   graphScrollBody: { paddingBottom: 7 },
-  monthLabels: { height: 20 },
-  monthLabel: { position: 'absolute', top: 0, width: 34, fontSize: 10, fontWeight: '600' },
+  monthLabel: { position: 'absolute', top: 0, fontSize: 10, fontWeight: '600' },
   columns: { flexDirection: 'row' },
   column: { width: COLUMN },
   week: { gap: GAP },

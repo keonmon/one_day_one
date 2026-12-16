@@ -4,14 +4,14 @@ import { Icon, type IconName } from './Icon';
 
 export const light = {
   bg: '#F7F7F5', surface: '#FFFFFF', ink: '#222326', muted: '#616267',
-  line: '#E5E5E3', accent: '#2254B8', soft: '#EFEFED', onAccent: '#FFFFFF',
+  line: '#E5E5E3', accent: '#2254B8', accentSoft: '#EBF1FD', soft: '#EFEFED', onAccent: '#FFFFFF',
   danger: '#874156', dangerSoft: '#F8E5EB',
   success: '#754b78', onSuccess: '#fff8ff', overlay: '#22232666', scrollShade: 'rgba(34,35,38,0.24)',
   primaryStar: '#ac7209', onAccentStar: '#ffe08a',
 };
 export const dark: typeof light = {
   bg: '#17181B', surface: '#222328', ink: '#F0F0F2', muted: '#B7B8C0',
-  line: '#36373D', accent: '#9AB9FF', soft: '#2D2E34', onAccent: '#172649',
+  line: '#36373D', accent: '#9AB9FF', accentSoft: '#2C3C5C', soft: '#2D2E34', onAccent: '#172649',
   danger: '#FFC2D0', dangerSoft: '#51363F',
   success: '#d7abd9', onSuccess: '#39213d', overlay: '#101114AA', scrollShade: 'rgba(0,0,0,0.46)',
   primaryStar: '#ffd46a', onAccentStar: '#684100',
@@ -48,8 +48,9 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
   disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
   icon?: IconName; iconSize?: number; onLongPress?: () => void; selected?: boolean; pressed?: boolean;
 }) {
-  const color = tone === 'primary' ? c.onAccent : tone === 'danger' ? c.danger : c.ink;
   const isSelected = pressed ?? selected;
+  const showSelection = isSelected && (tone === 'outline' || tone === 'quiet');
+  const color = tone === 'primary' ? c.onAccent : tone === 'danger' ? c.danger : showSelection ? c.accent : c.ink;
   const trailing = icon === 'chevron-right';
   return (
     <ActionPressable
@@ -61,7 +62,8 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
         styles.button,
         !label && icon ? styles.iconButton : null,
         label && trailing ? styles.trailingButton : null,
-        tone === 'outline' ? { backgroundColor: isSelected ? c.soft : c.surface, borderWidth: 1, borderColor: isSelected ? c.muted : c.line }
+        showSelection ? { backgroundColor: c.accentSoft, borderWidth: 1, borderColor: c.accent }
+          : tone === 'outline' ? { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }
           : { backgroundColor: tone === 'primary' ? c.accent : tone === 'danger' ? c.dangerSoft : c.soft },
         style,
       ]}
