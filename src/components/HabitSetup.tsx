@@ -1,28 +1,62 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
-import { HABIT_CATEGORIES, HABIT_CUES, HABIT_REASONS, ONBOARDING_INTRO } from '../content/onboarding';
+import { HABIT_EXAMPLE_GROUPS, ONBOARDING_INTRO } from '../content/onboarding';
 import { DEFAULT_REMINDER_MESSAGE } from '../content/reminders';
-import { DEFAULT_HABIT_COLOR, type HabitColor } from '../domain/challenge';
-import { HabitTitleError, habitTitleIssue, type TransferHabit } from '../domain/challengeTransfer';
+import { DEFAULT_HABIT_COLOR, HABIT_COLORS, type HabitColor } from '../domain/challenge';
+import { HabitTitleError, habitTitleIssue, transferTitleKey, type TransferHabit } from '../domain/challengeTransfer';
 import type { ReminderPermission } from '../services/reminderPermission';
-import { ColorPicker } from './HabitVisuals';
+import { ColorPicker, graphZeroDayColor, habitAccent, practiceShade } from './HabitVisuals';
+import { Icon } from './Icon';
 import ReminderTimePicker from './ReminderTimePicker';
-import { Button, Panel, styles, type Palette } from './ui';
+import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 type NewHabit = Pick<TransferHabit, 'title' | 'category' | 'color' | 'reminders'>;
+
+const INTRO_GRAPH_COLUMNS = [
+  [0, 1, 0, 1, 0, 0, 1], [1, 0, 1, 0, 2, 0, 1], [1, 2, 0, 1, 0, 2, 0], [0, 1, 1, 2, 0, 1, 2],
+  [1, 2, 1, 0, 3, 1, 0], [0, 1, 2, 3, 0, 1, 2], [2, 1, 0, 3, 1, 2, 0], [1, 0, 2, 1, 3, 2, 1],
+  [2, 3, 1, 0, 2, 4, 1], [1, 2, 3, 2, 4, 1, 0],
+];
+const PREVIEW_GRID_COLUMNS = [[0, 1, 0], [1, 0, 2], [2, 1, 0], [0, 3, 1], [2, 0, 4]];
+
+function ExampleGraph({ c, isDark, accent, compact = false }: {
+  c: Palette; isDark: boolean; accent: string; compact?: boolean;
+}) {
+  const columns = compact ? PREVIEW_GRID_COLUMNS : INTRO_GRAPH_COLUMNS;
+  return <View aria-hidden style={[s.graph, compact && s.smallGraph]}>
+    {columns.map((column, index) => <View key={index} style={[s.graphColumn, compact && s.smallGraphColumn]}>
+      {column.map((count, row) => <View key={row} style={[s.graphCell, compact && s.smallGraphCell, {
+        backgroundColor: count ? practiceShade(c.surface, accent, count) : graphZeroDayColor(isDark),
+      }]} />)}
+    </View>)}
+  </View>;
+}
+
+function SetupOption({ c, label, value, swatch, expanded, disabled, onPress, children }: React.PropsWithChildren<{
+  c: Palette; label: string; value: string; swatch?: string; expanded: boolean; disabled: boolean; onPress: () => void;
+}>) {
+  return <View>
+    <ActionPressable accessibilityRole="button" accessibilityLabel={`${label}, ${value}`} accessibilityState={{ expanded, disabled }}
+      aria-expanded={expanded} disabled={disabled} onPress={onPress} style={s.option}>
+      <Text style={[styles.bodyText, s.optionLabel, { color: c.ink }]}>{label}</Text>
+      {swatch && <View aria-hidden style={[s.swatch, { backgroundColor: swatch }]} />}
+      <Text style={[styles.caption, { color: c.muted }]}>{value}</Text>
+      <Icon name={expanded ? 'chevron-up' : 'chevron-down'} color={c.muted} size={15} />
+    </ActionPressable>
+    {expanded && <View style={s.optionContent}>{children}</View>}
+  </View>;
+}
 
 export function HabitSetup({ c, isDark, existingTitles, permission, onPermission, onCreate, onboarding, preview, onExit }: {
   c: Palette; isDark: boolean; existingTitles: string[]; permission: ReminderPermission; onPermission: () => Promise<ReminderPermission>;
   onCreate: (habit: NewHabit) => Promise<void>; onboarding: boolean; preview: boolean; onExit: () => void | Promise<void>;
 }) {
-  const [step, setStep] = useState(onboarding ? 0 : 1);
-  const [category, setCategory] = useState<(typeof HABIT_CATEGORIES)[number]>(HABIT_CATEGORIES[0]);
-  const [title, setTitle] = useState<string>(HABIT_CATEGORIES[0].title);
-  const [customTitle, setCustomTitle] = useState(false);
-  const [reason, setReason] = useState<(typeof HABIT_REASONS)[number]>();
-  const [cue, setCue] = useState<(typeof HABIT_CUES)[number]>();
+  const [showIntro, setShowIntro] = useState(onboarding);
+  const [title, setTitle] = useState('');
+  const [showExamples, setShowExamples] = useState(false);
   const [color, setColor] = useState<HabitColor>(DEFAULT_HABIT_COLOR);
-  const [time, setTime] = useState<string>();
+  const [option, setOption] = useState<'color' | 'reminder'>();
+  const [reminderTime, setReminderTime] = useState('20:00');
   const [timePicker, setTimePicker] = useState(false);
   const [reminder, setReminder] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,31 +66,40 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
   const locked = useRef(false);
   const scroller = useRef<ScrollViewInstance>(null);
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const theme = c;
-  const reminderTime = time ?? cue?.time ?? '20:00';
-
-  const go = useCallback((next: number) => {
-    setError('');
-    setStep(next);
-    scroller.current?.scrollTo({ y: 0, animated: false });
-    Keyboard.dismiss();
-  }, []);
+  const accent = habitAccent(isDark, color);
+  const colorLabel = HABIT_COLORS.find(item => item.id === color)?.label ?? '';
+  const reminderEnabled = reminder && permission === 'granted';
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (locked.current) return true;
-      const firstStep = onboarding ? 0 : 1;
-      if (step > firstStep) go(step - 1);
+      if (onboarding && !showIntro) setShowIntro(true);
       else if (!onboarding || preview) void onExit();
       return true;
     });
     return () => subscription.remove();
-  }, [go, onExit, onboarding, preview, step]);
+  }, [onExit, onboarding, preview, showIntro]);
 
   function showTitleError(message: string) {
-    if (step !== 1) go(1);
     setTitleError(message);
-    if (step === 1) nameInput.current?.focus();
+    nameInput.current?.focus();
+  }
+
+  function chooseExample(example: string) {
+    setTitle(example);
+    setTitleError(habitTitleIssue(example, existingTitles));
+    setError('');
+    if (showExamples) {
+      setShowExamples(false);
+      scroller.current?.scrollTo({ y: 0, animated: false });
+    }
+    Keyboard.dismiss();
+  }
+
+  function exampleButton(example: { keyword: string; title: string }) {
+    return <Button key={example.keyword} c={c} label={example.keyword} tone="outline"
+      pressed={transferTitleKey(title) === transferTitleKey(example.title)} disabled={busy}
+      style={s.exampleButton} onPress={() => chooseExample(example.title)} />;
   }
 
   function changeReminder(enabled: boolean) {
@@ -87,102 +130,133 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
   }
 
   function accept() {
-    if (step === 0) return go(1);
-    if (step === 2) return go(3);
+    if (showIntro) {
+      setError('');
+      setShowIntro(false);
+      return;
+    }
     const invalid = habitTitleIssue(title, existingTitles);
     if (invalid) return showTitleError(invalid);
-    if (step === 1) return go(2);
+    const category = HABIT_EXAMPLE_GROUPS.find(group => group.examples.some(example => transferTitleKey(example.title) === transferTitleKey(title)))?.category
+      ?? '직접 입력';
     Keyboard.dismiss();
-    void run(() => onCreate({ title: title.trim(), category: category.id, color, reminders: reminder && permission === 'granted'
+    void run(() => onCreate({ title: title.trim(), category, color, reminders: reminderEnabled
       ? [{ time: reminderTime, message: DEFAULT_REMINDER_MESSAGE, enabled: true }] : [] }));
   }
 
   return <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView ref={scroller} style={s.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-      {step === 0 ? <Panel c={theme}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>{ONBOARDING_INTRO.title}</Text>
-        <Text style={[styles.bodyText, { color: theme.muted }]}>{ONBOARDING_INTRO.description}</Text>
-      </Panel> : <View style={s.heading}>
-        <Text style={[styles.caption, { color: theme.muted }]}>{step}/3</Text>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
-          {step === 1 ? '새 습관 만들기' : step === 2 ? '어떻게 시작하면 좋을까요?' : '내 습관 설정하기'}
-        </Text>
-      </View>}
-      {step === 1 && <Panel c={theme}>
-        <Text style={[styles.section, { color: theme.ink }]}>어떤 습관을 만들고 싶어요?</Text>
-        <View style={styles.wrap}>
-          {HABIT_CATEGORIES.map(option => <Button key={option.id} c={theme} label={option.id} pressed={option.id === category.id}
-            tone="outline" onPress={() => {
-              setCategory(option);
-              if (!customTitle) setTitle(option.title);
-              if (option.id === '직접 입력') nameInput.current?.focus();
-              setTitleError('');
-            }} />)}
+    <ScrollView key={showIntro ? 'intro' : 'form'} ref={scroller} style={s.flex}
+      contentContainerStyle={showIntro ? s.introBody : styles.body} keyboardShouldPersistTaps="handled">
+      {showIntro ? <View style={s.intro}>
+        <Text accessibilityRole="header" style={[styles.title, s.introTitle, { color: c.ink }]}>{ONBOARDING_INTRO.title}</Text>
+        <Text style={[styles.bodyText, s.introDescription, { color: c.muted }]}>{ONBOARDING_INTRO.description}</Text>
+        <Panel c={c} style={s.introGraph}>
+          <Text accessibilityLabel="실천이 쌓인 기여 그래프 예시" style={[styles.section, { color: c.ink }]}>저녁에 10분 걷기</Text>
+          <ExampleGraph c={c} isDark={isDark} accent={c.accent} />
+        </Panel>
+      </View> : <>
+        <View style={styles.row}>
+          {onboarding && <Button c={c} label="" icon="chevron-left" accessibilityLabel="소개로 돌아가기" disabled={busy}
+            onPress={() => { Keyboard.dismiss(); setError(''); setShowIntro(true); }} />}
+          <Text accessibilityRole="header" style={[styles.title, s.flex, { color: c.ink }]}>새 습관 만들기</Text>
         </View>
-        <Text style={[styles.caption, { color: theme.muted }]}>습관 이름</Text>
-        <TextInput ref={nameInput} accessibilityLabel="습관 이름" accessibilityHint={titleError || undefined}
-          autoFocus={Boolean(titleError)} maxLength={60} value={title} editable={!busy}
-          onChangeText={value => { setTitle(value); setCustomTitle(true); setTitleError(''); }}
-          placeholder="예: 잠들기 전에 책 한 쪽 읽기" placeholderTextColor={theme.muted}
-          style={[styles.input, { color: theme.ink, borderColor: titleError ? theme.danger : theme.line, backgroundColor: theme.bg }]} />
-        {!!titleError && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: theme.danger }]}>{titleError}</Text>}
-      </Panel>}
-      {step === 2 && <>
-        <Panel c={theme}>
-          <Text style={[styles.section, { color: theme.ink }]}>왜 이 습관을 시작하고 싶어요?</Text>
-          {HABIT_REASONS.map(option => <Button key={option.label} c={theme} label={option.label} pressed={reason === option}
-            tone="outline" onPress={() => setReason(reason === option ? undefined : option)} />)}
-          {reason && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: theme.muted }]}>{reason.tip}</Text>}
-        </Panel>
-        <Panel c={theme}>
-          <Text style={[styles.section, { color: theme.ink }]}>언제 한 번 해보기 좋을까요?</Text>
-          <View style={styles.row}>
-            <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]}>매일 알림</Text>
-            <Switch accessibilityLabel="매일 알림" value={reminder && permission === 'granted'}
-              disabled={busy || permission === 'checking' || permission === 'unsupported'}
-              trackColor={{ true: theme.accent, false: theme.line }} onValueChange={changeReminder} />
+        <Panel c={c}>
+          <Text style={[styles.section, { color: c.ink }]}>습관 이름</Text>
+          <TextInput ref={nameInput} accessibilityLabel="습관 이름" accessibilityHint={titleError || undefined}
+            maxLength={60} value={title} editable={!busy}
+            onChangeText={value => { setTitle(value); setTitleError(''); setError(''); }}
+            placeholder="예: 저녁에 10분 걷기" placeholderTextColor={c.muted}
+            style={[styles.input, { color: c.ink, borderColor: titleError ? c.danger : c.line, backgroundColor: c.bg }]} />
+          {titleError ? <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{titleError}</Text>
+            : <Text style={[styles.caption, { color: c.muted }]}>언제, 얼마나 할지 적으면 실천할 때 기준이 분명해져요.</Text>}
+          <View style={[s.examples, { borderColor: c.line }]}>
+            <View style={styles.row}>
+              <Text accessibilityRole="header" style={[styles.section, s.flex, { color: c.ink }]}>습관 예시</Text>
+              <ActionPressable accessibilityRole="button" accessibilityState={{ expanded: showExamples }} aria-expanded={showExamples}
+                onPress={() => setShowExamples(value => !value)} disabled={busy} style={s.more}>
+                <Text style={[styles.buttonText, { color: c.accent }]}>{showExamples ? '접기' : '예시 더 보기'}</Text>
+                <Icon name={showExamples ? 'chevron-up' : 'chevron-down'} color={c.accent} size={13} />
+              </ActionPressable>
+            </View>
+            {showExamples ? HABIT_EXAMPLE_GROUPS.map(group => <View key={group.category} style={s.exampleGroup}>
+              <Text accessibilityRole="header" style={[styles.caption, s.groupLabel, { color: c.muted }]}>{group.category}</Text>
+              <View style={styles.wrap}>{group.examples.map(exampleButton)}</View>
+            </View>) : <View style={styles.wrap}>
+              {HABIT_EXAMPLE_GROUPS.flatMap(group => group.examples.slice(0, group.featured).map(exampleButton))}
+            </View>}
           </View>
-          {permission === 'unsupported' && <Text style={[styles.caption, { color: theme.muted }]}>
-            {preview ? '미리보기에서는 알림을 예약하지 않아요.' : '이 환경에서는 알림을 예약할 수 없어요.'}
-          </Text>}
-          {!!reminderError && permission !== 'granted' && <Text accessibilityLiveRegion="polite"
-            style={[styles.caption, { color: theme.danger }]}>{reminderError}</Text>}
-          {HABIT_CUES.map(option => <Button key={option.label} c={theme} label={option.label} pressed={cue === option}
-            tone="outline" onPress={() => { setCue(cue === option ? undefined : option); setTime(undefined); }} />)}
-          {permission !== 'unsupported' && (reminder && permission === 'granted'
-            ? <Button c={theme} label={`${reminderTime} 알림 시간 변경`} icon="clock"
-              disabled={busy} onPress={() => setTimePicker(true)} />
-            : <Text style={[styles.caption, { color: theme.muted }]}>알림을 켜면 고른 시간대에 맞춰 시각을 제안해요.</Text>)}
         </Panel>
-        <Panel c={theme}>
-          <Text style={[styles.section, { color: theme.ink }]}>첫 실천을 작게 정해 보세요</Text>
-          <Text style={[styles.bodyText, { color: theme.muted }]}>{category.smallStep}</Text>
+        <Panel c={c} style={styles.row}>
+          <View style={[s.flex, s.previewTitle]}>
+            <Text style={[styles.caption, { color: c.muted }]}>미리보기</Text>
+            <View style={styles.row}>
+              <View aria-hidden style={[s.swatch, { backgroundColor: accent }]} />
+              <Text numberOfLines={2} style={[styles.section, s.flex, { color: c.ink }]}>{title.trim() || '습관 이름'}</Text>
+            </View>
+          </View>
+          <ExampleGraph c={c} isDark={isDark} accent={accent} compact />
         </Panel>
-      </>}
-      {step === 3 && <>
-        <Panel c={theme}>
-          <Text style={[styles.section, { color: theme.ink }]}>{title.trim()}</Text>
-          <Text style={[styles.caption, { color: theme.muted }]}>그래프와 캘린더에 사용할 색상</Text>
-          <ColorPicker c={theme} isDark={isDark} value={color} onChange={setColor} disabled={busy} />
+        <Panel c={c} style={s.options}>
+          <SetupOption c={c} label="습관 색" value={colorLabel} swatch={accent} expanded={option === 'color'}
+            disabled={busy} onPress={() => setOption(option === 'color' ? undefined : 'color')}>
+            <ColorPicker c={c} isDark={isDark} value={color} onChange={setColor} disabled={busy} />
+          </SetupOption>
+          <View style={{ borderTopWidth: 1, borderColor: c.line }}>
+            <SetupOption c={c} label="매일 알림" value={reminderEnabled ? reminderTime : '꺼짐'} expanded={option === 'reminder'}
+              disabled={busy} onPress={() => setOption(option === 'reminder' ? undefined : 'reminder')}>
+              <View style={styles.row}>
+                <Text style={[styles.bodyText, s.flex, { color: c.ink }]}>실천할 시간에 알림 받기</Text>
+                <Switch accessibilityLabel="매일 알림 받기" value={reminderEnabled}
+                  disabled={busy || permission === 'checking' || permission === 'unsupported'}
+                  trackColor={{ true: c.accent, false: c.line }} onValueChange={changeReminder} />
+              </View>
+              {permission === 'unsupported' && <Text style={[styles.caption, { color: c.muted }]}>
+                {preview ? '미리보기에서는 알림을 예약하지 않아요.' : '이 환경에서는 알림을 예약할 수 없어요.'}
+              </Text>}
+              {!!reminderError && permission !== 'granted' && <Text accessibilityLiveRegion="polite"
+                style={[styles.caption, { color: c.danger }]}>{reminderError}</Text>}
+              {reminderEnabled && <Button c={c} label={`${reminderTime} 알림 시간 변경`} icon="clock"
+                disabled={busy} onPress={() => setTimePicker(true)} />}
+            </SetupOption>
+          </View>
         </Panel>
       </>}
     </ScrollView>
-    <View style={[s.footer, { borderColor: theme.line, backgroundColor: theme.bg }]}>
-      {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: theme.danger }]}>{error}</Text>}
-      <View style={styles.row}>
-        {step === 0 || (onboarding && step === 1) ? <Button c={theme} label={preview ? '닫기' : '나중에'} disabled={busy}
-          onPress={() => void run(async () => { await onExit(); })} /> : <Button c={theme} label="이전" disabled={busy} onPress={() => step === 1 ? onExit() : go(step - 1)} />}
-        <Button c={theme} label={busy ? '처리 중…' : step === 3 ? preview ? '미리보기 닫기' : '습관 시작하기' : step === 0 ? '첫 습관 만들기' : step === 2 && !reason && !cue && !reminder ? '건너뛰기' : '다음'}
-          tone="primary" disabled={busy} onPress={accept} style={s.flex} />
-      </View>
+    <View style={[s.footer, { borderColor: c.line, backgroundColor: c.bg }]}>
+      {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
+      <Button c={c} label={busy ? '처리 중…' : showIntro ? '첫 습관 만들기' : preview ? '미리보기 닫기' : '습관 만들기'}
+        tone="primary" disabled={busy} onPress={preview && !showIntro ? () => void run(async () => { await onExit(); }) : accept} />
+      {showIntro && <Button c={c} label={preview ? '미리보기 닫기' : '홈 둘러보기'} tone="outline" disabled={busy}
+        onPress={() => void run(async () => { await onExit(); })} />}
     </View>
     {timePicker && <ReminderTimePicker visible initialTime={reminderTime} isDark={isDark} onCancel={() => setTimePicker(false)}
-      onConfirm={value => { if (value) setTime(value); setTimePicker(false); }} />}
+      onConfirm={value => { if (value) setReminderTime(value); setTimePicker(false); }} />}
   </KeyboardAvoidingView>;
 }
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
-  heading: { gap: 4, paddingVertical: 2 },
+  introBody: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 28 },
+  intro: { gap: 12, alignItems: 'center' },
+  introTitle: { textAlign: 'center', fontSize: 36, lineHeight: 44 },
+  introDescription: { textAlign: 'center', maxWidth: 250 },
+  introGraph: { width: '100%', maxWidth: 342, gap: 14, marginTop: 8 },
+  graph: { width: '100%', flexDirection: 'row', gap: 4 },
+  graphColumn: { flex: 1, gap: 4 },
+  graphCell: { aspectRatio: 1, borderRadius: 4 },
+  smallGraph: { width: 53, gap: 2 },
+  smallGraphColumn: { gap: 2 },
+  smallGraphCell: { borderRadius: 2 },
+  examples: { borderTopWidth: 1, gap: 4, marginTop: 2 },
+  exampleGroup: { gap: 6, paddingBottom: 8 },
+  groupLabel: { fontWeight: '700' },
+  exampleButton: { minHeight: 44, minWidth: 44, borderRadius: 12, maxWidth: '100%' },
+  more: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5, gap: 4 },
+  previewTitle: { gap: 4 },
+  swatch: { width: 10, height: 10, borderRadius: 5 },
+  options: { padding: 0, gap: 0 },
+  option: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8, paddingHorizontal: 15, paddingVertical: 6, borderRadius: 20 },
+  optionLabel: { flex: 1, fontWeight: '700' },
+  optionContent: { gap: 8, paddingHorizontal: 15, paddingBottom: 14 },
   footer: { paddingHorizontal: 18, paddingVertical: 10, borderTopWidth: 1, gap: 7 },
 });

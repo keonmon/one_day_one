@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FIRST_PRACTICE_HINT } from '../content/onboarding';
 import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayIndex, type DayRecord, type Habit } from '../domain/challenge';
 import { earnedHabitBadges } from '../domain/habitBadges';
 import type { HabitPractice } from '../domain/habitPractice';
@@ -19,9 +20,9 @@ const REVEAL_PAUSE_MS = 65;
 export const PRACTICE_SCROLL_TIMEOUT_MS = 650;
 const SCROLL_TOLERANCE = 4;
 
-export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, exits, entryOrdinals, newEntryId, scrollExitId, reduceMotion,
+export function HabitCalendar({ c, isDark, habit, records, today, initialDate = today, entries, exits, entryOrdinals, newEntryId, scrollExitId, reduceMotion, firstPracticeHint,
   onEntered, onExited, onEdit, onRecord, onCancelRecord, onDetails, primary, onPrimary }: {
-  c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string;
+  c: Palette; isDark: boolean; habit: Habit; records: DayRecord[]; today: string; initialDate?: string; firstPracticeHint?: boolean;
   entries: HabitPractice[]; exits: readonly ExitingPractice[]; entryOrdinals: ReadonlyMap<number, number>; newEntryId?: number; reduceMotion: boolean;
   scrollExitId?: number;
   onEntered: (id: number) => void; onExited: (id: number) => void; onEdit: (id: number) => void;
@@ -135,6 +136,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
           onPress={() => list.current?.scrollToOffset({ offset: memoOffset.current, animated: !reduceMotion })} />}
         {selected !== today && <Button c={c} label="오늘 보기" onPress={() => { setMonth(today.slice(0, 7)); setSelected(today); }} />}
       </View>
+      {canWrite && firstPracticeHint && <Text style={[styles.caption, { color: c.muted }]}>{FIRST_PRACTICE_HINT}</Text>}
       {canWrite && <View style={styles.wrap}>
         <Button c={{ ...c, accent, onAccent: dayTextColor(accent) }} label="해냈어요" icon="check" tone="primary"
           onPress={onRecord} style={{ flex: 1 }} />

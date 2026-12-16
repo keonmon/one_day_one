@@ -33,7 +33,8 @@ import { useReducedMotion } from './src/components/useReducedMotion';
 import { useThemeTransition } from './src/components/useThemeTransition';
 
 type Screen = { type: 'home' | 'archive' | 'stats' | 'practice' | 'create' | 'settings' | 'preview' }
-  | { type: 'calendar'; id: number; initialDate?: string; swipeIds?: readonly number[] } | { type: 'detail'; id: number };
+  | { type: 'calendar'; id: number; initialDate?: string; swipeIds?: readonly number[]; firstPracticeHint?: boolean }
+  | { type: 'detail'; id: number };
 const HOME: Screen = { type: 'home' };
 const EMPTY_RECORDS: DayRecord[] = [];
 const EMPTY_ENTRIES: HabitPractice[] = [];
@@ -163,7 +164,13 @@ function AppContent() {
     try {
       const result = await changeTodayPractice(id, date, localPracticeTime(new Date()), change);
       if (!result.days.length) return;
-      if (result.entry) setPracticeEntrance({ id: result.entry.id, habitId: id, calendar: true, timeline: true });
+      if (result.entry) {
+        setPracticeEntrance({ id: result.entry.id, habitId: id, calendar: true, timeline: true });
+        if (screen.type === 'calendar' && screen.firstPracticeHint) {
+          setRoutes(current => current.map(route => route.type === 'calendar' && route.id === id && route.firstPracticeHint
+            ? { ...route, firstPracticeHint: false } : route));
+        }
+      }
       applyPracticeChange(result, change === -1);
       setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count,
         kind: change === 1 ? 'recorded' : 'cancelled' });
@@ -173,10 +180,11 @@ function AppContent() {
   async function create(fields: Pick<TransferHabit, 'title' | 'category' | 'color' | 'reminders'>) {
     if (preview) { back(); return; }
     const startDate = localDateKey();
+    const firstPracticeHint = habits.length === 0;
     const id = await createHabit({ ...fields, startDate, archivePeriods: [], records: [] }, !onboarded);
     await load().catch(() => setNotice('습관을 저장했어요. 목록을 새로 읽으려면 앱을 다시 열어 주세요.'));
     setOnboarded(true);
-    setRoutes([HOME, { type: 'calendar', id }]);
+    setRoutes([HOME, { type: 'calendar', id, firstPracticeHint }]);
     if (fields.reminders.length && !await syncReminders()) setNotice('습관을 저장했어요. 설정에서 알림 예약을 다시 시도해 주세요.');
   }
 
@@ -245,6 +253,7 @@ function AppContent() {
       }}>
       {calendarHabits.map(habit => <HabitCalendar key={habit.id} c={c} isDark={isDark} habit={habit} records={records[habit.id] ?? EMPTY_RECORDS}
         today={today} initialDate={habit.id === selected.id ? screen.initialDate : undefined}
+        firstPracticeHint={habit.id === selected.id && screen.firstPracticeHint}
         entries={entriesByHabit.get(habit.id) ?? EMPTY_ENTRIES} exits={practiceExits.filter(item => item.entry.habitId === habit.id)} entryOrdinals={entryOrdinals}
         newEntryId={practiceEntrance?.calendar && habit.id === selected.id && habit.id === practiceEntrance.habitId ? practiceEntrance.id : undefined}
         scrollExitId={habit.id === selected.id
