@@ -36,7 +36,7 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
   const total = rows.reduce((sum, { stats }) => ({
     days: sum.days + stats.days, practiced: sum.practiced + stats.practiced, times: sum.times + stats.times,
   }), { days: 0, practiced: 0, times: 0 });
-  const rateSort = sort === 'rate' || sort === 'rate-asc';
+  const showsSortDetail = !['rate', 'rate-asc', 'started', 'started-asc'].includes(sort);
   return <ScrollView contentContainerStyle={styles.body} stickyHeaderIndices={[1]}>
     <View style={styles.row}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>전체 기록</Text>
@@ -48,7 +48,7 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
     <Panel c={c}>
       <RateBar c={c} label="전체 실천율" rate={practiceRate(total.practiced, total.days)} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
-      <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" onPress={onOpenRemaining} />
+      <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" tone="primary" onPress={onOpenRemaining} />
     </Panel>
     {showBadges && <HabitBadgeCollection c={c} allHabits title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
       onClose={() => setShowBadges(false)} />}
@@ -72,9 +72,9 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
               <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
                 accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id, swipeIds)} />
             </View>
-            {!rateSort && <Text style={[styles.caption, { color: c.muted }]}>{habitSortDetail(row, sort, index + 1, today)}</Text>}
-            <RateBar c={c} color={color} label={`실천율${isArchived(habit) ? ' · 보관 중' : ''}${rateSort ? ' · 정렬 기준' : ''}`} rate={stats.rate} />
-            <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일{sort === 'times' ? '' : ` · 총 ${stats.times}회`}</Text>
+            {showsSortDetail && <Text style={[styles.caption, { color: c.muted }]}>{habitSortDetail(row, sort, index + 1, today)}</Text>}
+            <RateBar c={c} color={color} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
+            <Text style={[styles.caption, { color: c.muted }]}>시작일 {habit.startDate} · 실천 {stats.practiced}일 / 진행 {stats.days}일{sort === 'times' ? '' : ` · 총 ${stats.times}회`}</Text>
             <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
           </Panel>;
         })}
