@@ -6,7 +6,7 @@ import {
   changeTodayPractice, createHabit, deleteHabit, deleteHabitPractice, editHabitPractice, getOnboardingComplete, getThemePreference, seedDemoData,
   setHabitArchived, setHabitColor, setOnboardingComplete,
 } from './src/data/database';
-import { isArchived, localDateKey, type DayRecord, type RatePeriod } from './src/domain/challenge';
+import { canRecordToday, isArchived, localDateKey, type DayRecord, type RatePeriod } from './src/domain/challenge';
 import { localPracticeTime, type HabitPractice, type PracticeChange } from './src/domain/habitPractice';
 import type { TransferHabit } from './src/domain/challengeTransfer';
 import { useHabitData } from './src/hooks/useHabitData';
@@ -67,6 +67,8 @@ function AppContent() {
   const { habits, active, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, sorts,
     load, updateHabit, updatePractice, removeHabit, makePrimary, changeSort, move } = useHabitData();
   const { today, permission, reminderSyncFailed, reminderScheduleFailures, refreshPermission, syncReminders } = useReminderLifecycle();
+  const remainingIds = useMemo(() => new Set(active.filter(habit => canRecordToday(habit, today)
+    && !records[habit.id]?.some(record => record.date === today && record.count > 0)).map(habit => habit.id)), [active, records, today]);
   const reduceMotion = useReducedMotion();
   const { isDark, palette: c, preference: themePreference, restoreTheme, selectTheme, toggleTheme } = useThemeTransition(reduceMotion);
   const screen = routes.at(-1) ?? HOME;
@@ -229,11 +231,13 @@ function AppContent() {
     : screen.type === 'home' || screen.type === 'archive' ? <HabitHome key={homeList} c={c} isDark={isDark}
       habits={homeList === 'archive' ? archived : active} records={records} today={today}
       sort={sorts[homeList]} onSort={sort => changeSort(homeList, sort)}
-      remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)} archived={homeList === 'archive'} primaryId={primaryId}
+      remainingIds={remainingIds} remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)}
+      archived={homeList === 'archive'} primaryId={primaryId}
       onOpen={(id, initialDate, swipeIds) => push({ type: 'calendar', id, initialDate, swipeIds })}
       onCreate={() => push({ type: 'create' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       primaryId={primaryId} sort={sorts.stats} onSort={sort => changeSort('stats', sort)}
+      remainingCount={remainingIds.size} onOpenRemaining={() => { setRemainingOnly(true); goHome(); }}
       period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={(id, swipeIds) => push({ type: 'calendar', id, swipeIds })} />
     : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
       entries={entries} exits={practiceExits} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}

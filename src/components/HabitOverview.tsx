@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
-import { sortHabitRows, type HabitSort } from '../domain/habitSort';
+import { habitRateDates, habitRateHistory, habitStats, isArchived, practiceRate, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
+import { habitSortDetail, sortHabitRows, type HabitSort } from '../domain/habitSort';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { HabitSortControl } from './HabitSortControl';
@@ -9,10 +9,11 @@ import { blend, habitAccent } from './HabitVisuals';
 import { Icon } from './Icon';
 import { Button, Panel, styles, type Palette } from './ui';
 
-export function HabitOverview({ c, isDark, habits, records, today, primaryId, sort, onSort, period, onPeriod, onOpen }: {
+export function HabitOverview({ c, isDark, habits, records, today, primaryId, sort, onSort, period, onPeriod, onOpen, remainingCount, onOpenRemaining }: {
   c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>; today: string; primaryId: number | null;
   sort: HabitSort; onSort: (sort: HabitSort) => Promise<void>; onOpen: (id: number, swipeIds: readonly number[]) => void;
   period: RatePeriod; onPeriod: (period: RatePeriod) => void;
+  remainingCount: number; onOpenRemaining: () => void;
 }) {
   const [showBadges, setShowBadges] = useState(false);
   const start = ratePeriodStart(period, today);
@@ -35,6 +36,7 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
   const total = rows.reduce((sum, { stats }) => ({
     days: sum.days + stats.days, practiced: sum.practiced + stats.practiced, times: sum.times + stats.times,
   }), { days: 0, practiced: 0, times: 0 });
+  const rateSort = sort === 'rate' || sort === 'rate-asc';
   return <ScrollView contentContainerStyle={styles.body} stickyHeaderIndices={[1]}>
     <View style={styles.row}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>전체 기록</Text>
@@ -44,8 +46,9 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
     </View>
     <Panel c={c}>
-      <RateBar c={c} label="전체 실천율" rate={total.days ? Math.round(total.practiced / total.days * 100) : null} />
+      <RateBar c={c} label="전체 실천율" rate={practiceRate(total.practiced, total.days)} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
+      <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" onPress={onOpenRemaining} />
     </Panel>
     {showBadges && <HabitBadgeCollection c={c} allHabits title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
       onClose={() => setShowBadges(false)} />}
@@ -54,24 +57,29 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
       <HabitRateChart c={c} label="습관별 실천율 비교" dates={dates} series={series} />
       <Text style={[styles.caption, { color: c.muted }]}>선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.</Text>
     </Panel>
-    {rows.length > 0 && <HabitSortControl c={c} list="stats" value={sort} onChange={onSort} />}
-    {sorted.map(({ habit, stats, lifetime }) => {
-      const color = habitAccent(isDark, habit.color);
-      const buttonPalette = { ...c, ink: color, soft: blend(c.surface, color, isDark ? 0.16 : 0.1) };
-      return <Panel c={c} key={habit.id}>
-        <View style={styles.row}>
-          {habit.id === primaryId && <View accessible accessibilityLabel="대표 습관">
-            <Icon name="star-filled" color={c.primaryStar} size={16} />
-          </View>}
-          <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
-            accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id, swipeIds)} />
-        </View>
-        <RateBar c={c} color={color} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
-        <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일 · 총 {stats.times}회</Text>
-
-        <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
-      </Panel>;
-    })}
+    {rows.length > 0 && <View style={s.sortedSection}>
+      <HabitSortControl c={c} list="stats" value={sort} onChange={onSort} />
+      <View style={s.cards}>
+        {sorted.map((row, index) => {
+          const { habit, stats, lifetime } = row;
+          const color = habitAccent(isDark, habit.color);
+          const buttonPalette = { ...c, ink: color, soft: blend(c.surface, color, isDark ? 0.16 : 0.1) };
+          return <Panel c={c} key={habit.id}>
+            <View style={styles.row}>
+              {habit.id === primaryId && <View accessible accessibilityLabel="대표 습관">
+                <Icon name="star-filled" color={c.primaryStar} size={16} />
+              </View>}
+              <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
+                accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id, swipeIds)} />
+            </View>
+            {!rateSort && <Text style={[styles.caption, { color: c.muted }]}>{habitSortDetail(row, sort, index + 1, today)}</Text>}
+            <RateBar c={c} color={color} label={`실천율${isArchived(habit) ? ' · 보관 중' : ''}${rateSort ? ' · 정렬 기준' : ''}`} rate={stats.rate} />
+            <Text style={[styles.caption, { color: c.muted }]}>실천 {stats.practiced}일 / 진행 {stats.days}일{sort === 'times' ? '' : ` · 총 ${stats.times}회`}</Text>
+            <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
+          </Panel>;
+        })}
+      </View>
+    </View>}
   </ScrollView>;
 }
 
@@ -90,6 +98,8 @@ function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label:
 
 const s = StyleSheet.create({
   stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4 },
+  sortedSection: { gap: 2 },
+  cards: { gap: 16 },
   habitButton: { flex: 1 },
   rate: { gap: 5 },
   track: { height: 9, borderRadius: 5, overflow: 'hidden' },

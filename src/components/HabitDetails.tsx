@@ -37,6 +37,7 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
   const accent = habitAccent(isDark, habit.color);
   const stats = habitStats(habit, records, today);
   const start = ratePeriodStart(period, today);
+  const periodStats = start ? habitStats(habit, records, today, start) : stats;
   const dates = useMemo(() => habitRateDates(start ?? habit.startDate, today), [habit.startDate, start, today]);
   const history = useMemo(() => habitRateHistory(habit, records, dates, today, start), [dates, habit, records, start, today]);
 
@@ -102,7 +103,7 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
       </View>
       <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{archived ? ' · 보관 중' : ''}</Text>
       {habit.importedOn && <Text style={[styles.caption, { color: c.muted }]}>이 기기에 가져온 날짜 {habit.importedOn}</Text>}
-      <Text style={[styles.bodyText, { color: c.ink }]}>실천율 {stats.rate === null ? '집계 전' : `${stats.rate}% · ${stats.practiced}/${stats.days}일`}</Text>
+      <Text style={[styles.bodyText, { color: c.ink }]}>실천율 {periodStats.rate === null ? '집계 전' : `${periodStats.rate}% · ${periodStats.practiced}/${periodStats.days}일`}</Text>
       <Text style={[styles.caption, { color: c.muted }]}>현재 연속 {stats.currentStreak}일 · 최고 연속 {stats.bestStreak}일</Text>
     </Panel>
     {showBadges && <HabitBadgeCollection c={c} sources={[{ title: habit.title, stats }]} title={habit.title} onClose={() => setShowBadges(false)} />}

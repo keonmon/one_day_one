@@ -125,25 +125,28 @@ export function habitRateDates(start: string, today: string) {
   return segments ? Array.from({ length: segments + 1 }, (_, index) => addDays(start, Math.round(index * span / segments))) : [today];
 }
 
+export function practiceRate(practiced: number, days: number) {
+  if (days === 0) return null;
+  return practiced === days ? 100 : Math.min(99, Math.round(practiced / days * 100));
+}
+
 export function habitRateHistory(habit: HabitDates, records: DayRecord[], dates: string[], today: string, periodStart = habit.startDate) {
   const start = periodStart > habit.startDate ? periodStart : habit.startDate;
   const entries = records.filter(record => record.date >= start && record.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const last = entries.at(-1)?.date === today ? today : addDays(today, -1);
   let practiced = 0;
   return dates.map(date => {
-    const through = date < last ? date : last;
+    const through = date < today ? date : today;
     while (practiced < entries.length && entries[practiced].date <= through) practiced++;
     const days = activeDaysBetween(habit, entries, start, through);
-    return { date, days, practiced, rate: days ? Math.round(practiced / days * 100) : null };
+    return { date, days, practiced, rate: practiceRate(practiced, days) };
   });
 }
 
 export function habitStats(habit: HabitDates, records: DayRecord[], today: string, periodStart = habit.startDate) {
   const start = periodStart > habit.startDate ? periodStart : habit.startDate;
-  const through = records.some(record => record.date === today) ? today : addDays(today, -1);
-  const days = activeDaysBetween(habit, records, start, through);
-  const entries = records.filter(record => record.date >= start && record.date <= through).sort((a, b) => a.date.localeCompare(b.date));
+  const days = activeDaysBetween(habit, records, start, today);
+  const entries = records.filter(record => record.date >= start && record.date <= today).sort((a, b) => a.date.localeCompare(b.date));
   let last = '';
   let runningStreak = 0;
   let bestStreak = 0;
@@ -156,8 +159,8 @@ export function habitStats(habit: HabitDates, records: DayRecord[], today: strin
   }
   return {
     days, practiced: entries.length, times, bestStreak,
-    rate: days ? Math.round(entries.length / days * 100) : null,
-    currentStreak: last === through ? runningStreak : 0,
-    activeDays: activeDaysBetween(habit, records, habit.startDate, today),
+    rate: practiceRate(entries.length, days),
+    currentStreak: last === today || last === addDays(today, -1) ? runningStreak : 0,
+    activeDays: start === habit.startDate ? days : activeDaysBetween(habit, records, habit.startDate, today),
   };
 }

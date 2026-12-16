@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
-import { canRecordToday, habitStats, type DayRecord, type Habit } from '../domain/challenge';
-import { sortHabitRows, type HabitSort } from '../domain/habitSort';
+import { habitStats, type DayRecord, type Habit } from '../domain/challenge';
+import { habitSortDetail, sortHabitRows, type HabitSort } from '../domain/habitSort';
 import { graphZeroDayColor, habitAccent, HabitHistoryGraph, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
 import { HabitStreaks } from './HabitMilestones';
@@ -11,9 +11,9 @@ import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 const EMPTY_RECORDS: DayRecord[] = [];
 
-export function HabitHome({ c, isDark, habits, records, today, remainingOnly, onToggleRemaining, archived, primaryId, sort, onSort, onOpen, onCreate, onMove }: {
+export function HabitHome({ c, isDark, habits, records, today, remainingIds, remainingOnly, onToggleRemaining, archived, primaryId, sort, onSort, onOpen, onCreate, onMove }: {
   c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>;
-  today: string; remainingOnly: boolean; onToggleRemaining: () => void; archived: boolean; primaryId: number | null;
+  today: string; remainingIds: ReadonlySet<number>; remainingOnly: boolean; onToggleRemaining: () => void; archived: boolean; primaryId: number | null;
   sort: HabitSort; onSort: (sort: HabitSort) => Promise<void>;
   onOpen: (id: number, initialDate?: string, swipeIds?: readonly number[]) => void;
   onCreate: () => void; onMove: (id: number, step: number) => Promise<void>;
@@ -46,16 +46,16 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
   const showingRemaining = !archived && remainingOnly;
   const rows = useMemo(() => {
     const visible = habits.flatMap(habit => {
+      if (showingRemaining && !remainingIds.has(habit.id)) return [];
       const days = records[habit.id] ?? EMPTY_RECORDS;
       const count = days.find(record => record.date === today)?.count ?? 0;
-      return showingRemaining && (!canRecordToday(habit, today) || count > 0)
-        ? [] : { habit, days, count, stats: habitStats(habit, days, today) };
+      return { habit, days, count, stats: habitStats(habit, days, today) };
     });
     const sorted = sortHabitRows(visible, sort, today);
     if (archived || sort === 'manual') return sorted;
     const primary = sorted.find(row => row.habit.id === primaryId);
     return primary ? [primary, ...sorted.filter(row => row !== primary)] : sorted;
-  }, [archived, habits, primaryId, records, showingRemaining, sort, today]);
+  }, [archived, habits, primaryId, records, remainingIds, showingRemaining, sort, today]);
   const swipeIds = showingRemaining || sort !== 'manual' ? rows.map(({ habit }) => habit.id) : undefined;
   if (editing) return <View style={[styles.body, s.editor]}>
     <View style={s.titleRow}>
@@ -85,11 +85,17 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
             </View>
             <Text style={[s.legendLabel, { color: c.muted }]}>0회 → 4회+</Text>
           </View>
-          {!archived && <Button c={c} label="오늘 남은 실천" icon={remainingOnly ? 'check' : undefined}
+          {!archived && <Button c={c} label={`오늘 남은 실천 ${remainingIds.size}개`} icon={remainingOnly ? 'check' : undefined}
             pressed={remainingOnly} tone="outline" onPress={onToggleRemaining} />}
         </View>
-        {habits.length > 0 && <HabitSortControl c={c} list={archived ? 'archive' : 'home'} value={sort} onChange={onSort}
-          onEditOrder={editOrder} />}
+        {habits.length > 0 && <View style={s.sortActions}>
+          <HabitSortControl c={c} list={archived ? 'archive' : 'home'} value={sort} onChange={onSort} />
+          {!archived && sort !== 'manual' && primaryId !== null && <Text accessibilityLiveRegion="polite"
+            style={[styles.caption, s.primaryNote, { color: c.muted }]}>대표 습관은 상단에 고정돼요</Text>}
+          {sort === 'manual' && editOrder && <ActionPressable accessibilityRole="button" onPress={editOrder} style={s.editOrder}>
+            <Text style={[styles.caption, { color: c.accent }]}>순서 편집</Text>
+          </ActionPressable>}
+        </View>}
       </View>}
     </View>}
     ListEmptyComponent={<Panel c={c}>
@@ -99,10 +105,12 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
         {archived ? '습관을 보관하면 이곳에서 기록을 볼 수 있어요.' : '습관을 만들고 해냈어요를 누르면 첫 칸이 채워져요.'}
       </Text>}
     </Panel>}
-    renderItem={({ item: { habit, days, count, stats } }) => {
+    renderItem={({ item, index }) => {
+      const { habit, days, count, stats } = item;
       const accent = habitAccent(isDark, habit.color);
       const primary = !archived && primaryId === habit.id;
-      return <Panel c={c} style={s.card}>
+      const showsSortDetail = archived || !['started', 'started-asc', 'rate', 'rate-asc'].includes(sort);
+      return <Panel c={c} style={[s.card, index > 0 && s.cardSpacing]}>
         <ActionPressable accessibilityRole="button" accessibilityLabel={`${habit.title} 캘린더 열기`} accessibilityHint={primary ? '대표 습관' : undefined}
           onPress={() => onOpen(habit.id, undefined, swipeIds)} onLongPress={sort === 'manual' ? editOrder : undefined} style={s.cardHeading}>
           <View aria-hidden style={[s.colorMark, { backgroundColor: accent }]} />
@@ -111,24 +119,34 @@ export function HabitHome({ c, isDark, habits, records, today, remainingOnly, on
           {!archived && <Text style={[styles.caption, { color: c.muted }]}>오늘 {count}회</Text>}
           <Icon name="chevron-right" color={c.muted} size={17} />
         </ActionPressable>
+        {showsSortDetail && <Text style={[styles.caption, { color: c.muted }]}>{habitSortDetail(item, sort, index + 1, today)}</Text>}
         <HabitHistoryGraph c={c} isDark={isDark} habit={habit} records={days} today={today}
           onOpen={date => onOpen(habit.id, date, swipeIds)} onLongPress={sort === 'manual' ? editOrder : undefined} />
+        {!archived && <View style={s.cardFacts}>
+          <Text style={[styles.caption, { color: c.muted }]}>실천율 · {stats.rate === null ? '집계 전' : `${stats.rate}%`}</Text>
+          <Text style={[styles.caption, { color: c.muted }]}>시작일 · {habit.startDate}</Text>
+        </View>}
         <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       </Panel>;
     }} />;
 }
 
 const s = StyleSheet.create({
-  list: { gap: 12 },
+  list: { gap: 0 },
   editor: { flex: 1, minHeight: 0 },
   header: { gap: 13, marginBottom: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sortActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 8 },
+  primaryNote: { alignSelf: 'center', flexShrink: 1 },
+  editOrder: { minHeight: 32, justifyContent: 'center' },
   legend: { alignItems: 'center', gap: 3 },
   legendLabel: { fontSize: 11, lineHeight: 16 },
   swatches: { flexDirection: 'row', gap: 3 },
   legendCell: { width: 11, height: 11, borderRadius: 3 },
   card: { paddingTop: 7, paddingBottom: 8, gap: 5 },
+  cardSpacing: { marginTop: 12 },
+  cardFacts: { ...styles.wrap, columnGap: 14, rowGap: 2 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 45, paddingHorizontal: 2 },
   cardTitle: { flex: 1, minWidth: 0 },
   colorMark: { width: 5, height: 23, borderRadius: 3, flexShrink: 0 },
