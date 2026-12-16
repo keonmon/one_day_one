@@ -161,7 +161,14 @@ function TransferDialog({ c, mode, items, onClose, onExported, onImported }: {
             <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
               {exporting && <>
                 <Text style={[styles.bodyText, { color: c.muted }]}>고른 습관의 기록, 메모, 색상, 보관 이력, 알림 설정을 JSON 파일 하나에 담아요.</Text>
-                <Text style={[styles.caption, { color: c.muted }]}>선택한 습관 {selected.length}개</Text>
+                <View style={styles.row}>
+                  <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.muted, flex: 1 }]}>
+                    선택한 습관 {selected.length}개
+                  </Text>
+                  <Button c={c} label="모두 선택" style={s.selectAll}
+                    disabled={busy || drivePending || items.every(item => selected.includes(item.id))}
+                    onPress={() => setSelected(items.map(item => item.id))} />
+                </View>
                 {items.map(item => {
                   const checked = selected.includes(item.id);
                   return <ActionPressable key={item.id} accessibilityRole="checkbox" accessibilityLabel={item.title}
@@ -285,6 +292,7 @@ const s = StyleSheet.create({
   transferActions: { flexDirection: 'row', gap: 8 },
   transferAction: { flex: 1, minWidth: 0, gap: 6 },
   history: { textAlign: 'center' },
+  selectAll: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   checkboxRow: {
     minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', gap: 12,
