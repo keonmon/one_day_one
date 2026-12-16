@@ -3,7 +3,7 @@ import { isDateKey, isPausedOn, MAX_DAILY_COUNT, type DayRecord, type Habit } fr
 export const FREE_DATE_CHANGES = 10;
 export const MAX_PRACTICE_NOTE_LENGTH = 100;
 export const DATE_CHANGES_SETTING = 'practice_date_changes_used';
-export const DATE_CHANGE_LIMIT_MESSAGE = '무료 날짜 변경 10회를 모두 사용했어요. 추가 변경은 유료 기능 연결 후 이용할 수 있어요.';
+export const DATE_CHANGE_LIMIT_MESSAGE = `날짜 변경 ${FREE_DATE_CHANGES}회를 모두 사용했어요. 메모와 실천 시간은 계속 수정할 수 있어요.`;
 
 export type PracticeFields = { date: string; time: string; note: string };
 export type HabitPractice = PracticeFields & { id: number; habitId: number };

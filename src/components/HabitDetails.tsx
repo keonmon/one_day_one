@@ -118,7 +118,7 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
         onChange={value => { if (value !== habit.color) void run(() => onColor(value)); }} />
     </Panel>
     <Panel c={c}>
-      <Text style={[styles.section, { color: c.ink }]}>습관 알림</Text>
+      <Text style={[styles.section, { color: c.ink }]}>알림</Text>
       {archived && <Text style={[styles.caption, { color: c.muted }]}>보관 중에는 알림을 쉬어요.</Text>}
       {permission === 'unsupported' && <Text style={[styles.caption, { color: c.muted }]}>기기 앱에서 알림을 설정할 수 있어요.</Text>}
       {permission !== 'unsupported' && permission !== 'granted' && !archived && <Button c={c} label="알림 권한 확인" icon="settings"

@@ -161,8 +161,8 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
           <Text accessibilityRole="header" style={[styles.title, s.flex, { color: c.ink }]}>새 습관 만들기</Text>
         </View>
         <Panel c={c}>
-          <Text style={[styles.section, { color: c.ink }]}>습관 이름</Text>
-          <TextInput ref={nameInput} accessibilityLabel="습관 이름" accessibilityHint={titleError || undefined}
+          <Text style={[styles.section, { color: c.ink }]}>새 습관</Text>
+          <TextInput ref={nameInput} accessibilityLabel="새 습관" accessibilityHint={titleError || undefined}
             maxLength={60} value={title} editable={!busy}
             onChangeText={value => { setTitle(value); setTitleError(''); setError(''); }}
             placeholder="예: 저녁에 10분 걷기" placeholderTextColor={c.muted}
@@ -170,20 +170,18 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
           {titleError ? <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{titleError}</Text>
             : <Text style={[styles.caption, { color: c.muted }]}>언제, 얼마나 할지 적으면 실천할 때 기준이 분명해져요.</Text>}
           <View style={[s.examples, { borderColor: c.line }]}>
-            <View style={styles.row}>
-              <Text accessibilityRole="header" style={[styles.section, s.flex, { color: c.ink }]}>습관 예시</Text>
+            <View style={styles.wrap}>
+              {!showExamples && HABIT_EXAMPLE_GROUPS.flatMap(group => group.examples.slice(0, group.featured).map(exampleButton))}
               <ActionPressable accessibilityRole="button" accessibilityState={{ expanded: showExamples }} aria-expanded={showExamples}
                 onPress={() => setShowExamples(value => !value)} disabled={busy} style={s.more}>
                 <Text style={[styles.buttonText, { color: c.accent }]}>{showExamples ? '접기' : '예시 더 보기'}</Text>
                 <Icon name={showExamples ? 'chevron-up' : 'chevron-down'} color={c.accent} size={13} />
               </ActionPressable>
             </View>
-            {showExamples ? HABIT_EXAMPLE_GROUPS.map(group => <View key={group.category} style={s.exampleGroup}>
+            {showExamples && HABIT_EXAMPLE_GROUPS.map(group => <View key={group.category} style={s.exampleGroup}>
               <Text accessibilityRole="header" style={[styles.caption, s.groupLabel, { color: c.muted }]}>{group.category}</Text>
               <View style={styles.wrap}>{group.examples.map(exampleButton)}</View>
-            </View>) : <View style={styles.wrap}>
-              {HABIT_EXAMPLE_GROUPS.flatMap(group => group.examples.slice(0, group.featured).map(exampleButton))}
-            </View>}
+            </View>)}
           </View>
         </Panel>
         <Panel c={c} style={styles.row}>
@@ -191,13 +189,13 @@ export function HabitSetup({ c, isDark, existingTitles, permission, onPermission
             <Text style={[styles.caption, { color: c.muted }]}>미리보기</Text>
             <View style={styles.row}>
               <View aria-hidden style={[s.swatch, { backgroundColor: accent }]} />
-              <Text numberOfLines={2} style={[styles.section, s.flex, { color: c.ink }]}>{title.trim() || '습관 이름'}</Text>
+              <Text numberOfLines={2} style={[styles.section, s.flex, { color: c.ink }]}>{title.trim() || '새 습관'}</Text>
             </View>
           </View>
           <ExampleGraph c={c} isDark={isDark} accent={accent} compact />
         </Panel>
         <Panel c={c} style={s.options}>
-          <SetupOption c={c} label="습관 색" value={colorLabel} swatch={accent} expanded={option === 'color'}
+          <SetupOption c={c} label="색상" value={colorLabel} swatch={accent} expanded={option === 'color'}
             disabled={busy} onPress={() => setOption(option === 'color' ? undefined : 'color')}>
             <ColorPicker c={c} isDark={isDark} value={color} onChange={setColor} disabled={busy} />
           </SetupOption>
@@ -247,11 +245,11 @@ const s = StyleSheet.create({
   smallGraph: { width: 53, gap: 2 },
   smallGraphColumn: { gap: 2 },
   smallGraphCell: { borderRadius: 2 },
-  examples: { borderTopWidth: 1, gap: 4, marginTop: 2 },
+  examples: { borderTopWidth: 1, gap: 4, marginTop: 2, paddingTop: 8 },
   exampleGroup: { gap: 6, paddingBottom: 8 },
   groupLabel: { fontWeight: '700' },
   exampleButton: { minHeight: 44, minWidth: 44, borderRadius: 12, maxWidth: '100%' },
-  more: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5, gap: 4 },
+  more: { minHeight: 44, marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5, gap: 4 },
   previewTitle: { gap: 4 },
   swatch: { width: 10, height: 10, borderRadius: 5 },
   options: { padding: 0, gap: 0 },
