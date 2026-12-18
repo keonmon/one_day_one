@@ -43,10 +43,10 @@ export function ActionPressable({ style, onPressIn, onPressOut, disabled, childr
   );
 }
 
-export function Button({ c, label, onPress, tone = 'quiet', disabled, style, accessibilityLabel, icon, iconSize, onLongPress, selected, pressed }: {
+export function Button({ c, label, onPress, tone = 'quiet', disabled, style, accessibilityLabel, icon, iconSize, leading, onLongPress, selected, pressed }: {
   c: Palette; label: string; onPress: () => void; tone?: 'primary' | 'quiet' | 'outline' | 'danger';
   disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
-  icon?: IconName; iconSize?: number; onLongPress?: () => void; selected?: boolean; pressed?: boolean;
+  icon?: IconName; iconSize?: number; leading?: React.ReactNode; onLongPress?: () => void; selected?: boolean; pressed?: boolean;
 }) {
   const isSelected = pressed ?? selected;
   const showSelection = isSelected && (tone === 'outline' || tone === 'quiet');
@@ -69,7 +69,10 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
       ]}
     >
       {icon && !trailing && <Icon name={icon} color={color} size={iconSize} />}
-      {!!label && <Text style={[styles.buttonText, { color }]}>{label}</Text>}
+      {leading ? <View style={[styles.row, styles.buttonLeading]}>
+        {leading}
+        <Text style={[styles.buttonText, styles.buttonLeadingText, { color }]}>{label}</Text>
+      </View> : !!label && <Text style={[styles.buttonText, { color }]}>{label}</Text>}
       {trailing && <Icon name="chevron-right" color={color} size={iconSize} />}
     </ActionPressable>
   );
@@ -132,6 +135,8 @@ export const styles = StyleSheet.create({
   iconButton: { width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0 },
   pressGlow: { ...StyleSheet.absoluteFill, backgroundColor: '#FFFFFF', zIndex: 1 },
   buttonText: { fontSize: 13, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  buttonLeading: { flex: 1, minWidth: 0, gap: 6 },
+  buttonLeadingText: { textAlign: 'left', flexShrink: 1 },
   title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.9 },
   section: { fontSize: 16, fontWeight: '800' },
   bodyText: { fontSize: 14, lineHeight: 21 },

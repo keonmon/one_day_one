@@ -115,10 +115,10 @@ export function HabitHome({ c, isDark, habits, records, today, remainingIds, rem
       const primary = !archived && primaryId === habit.id;
       const showsSortDetail = archived || !['started', 'started-asc', 'rate', 'rate-asc'].includes(sort);
       return <Panel c={c} style={[s.card, index > 0 && s.cardSpacing]}>
-        <ActionPressable accessibilityRole="button" accessibilityLabel={`${habit.title} 캘린더 열기`} accessibilityHint={primary ? '대표 습관' : undefined}
+        <ActionPressable accessibilityRole="button" accessibilityLabel={`${habit.title} 캘린더 열기`} accessibilityHint={archived ? '보관 중인 습관' : primary ? '대표 습관' : undefined}
           onPress={() => onOpen(habit.id, undefined, swipeIds)} onLongPress={sort === 'manual' ? editOrder : undefined} style={s.cardHeading}>
           <View aria-hidden style={[s.colorMark, { backgroundColor: accent }]} />
-          {archived && <HabitArchiveBadge c={c} />}
+          {archived && <HabitArchiveBadge c={c} iconOnly />}
           <Text numberOfLines={2} style={[styles.section, s.cardTitle, { color: c.ink }]}>{habit.title}</Text>
           {primary && <Icon name="star-filled" color={c.primaryStar} size={15} />}
           {!archived && <Text style={[styles.caption, { color: c.muted }]}>오늘 {count}회</Text>}
@@ -145,10 +145,10 @@ const s = StyleSheet.create({
   sortActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 8 },
   primaryNote: { alignSelf: 'center', flexShrink: 1 },
   editOrder: { minHeight: 32, justifyContent: 'center' },
-  legend: { alignItems: 'center', gap: 3 },
-  legendLabel: { fontSize: 11, lineHeight: 16 },
+  legend: { alignItems: 'stretch', gap: 3 },
+  legendLabel: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
   swatches: { flexDirection: 'row', gap: 3 },
-  legendCell: { width: 11, height: 11, borderRadius: 3 },
+  legendCell: { flex: 1, height: 11, borderRadius: 3 },
   card: { paddingTop: 7, paddingBottom: 8, gap: 5 },
   cardSpacing: { marginTop: 12 },
   cardFacts: { ...styles.wrap, columnGap: 14, rowGap: 2 },

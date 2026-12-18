@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { dayNumber, type RatePeriod } from '../domain/challenge';
-import { HabitArchiveBadge } from './HabitVisuals';
+import { Icon } from './Icon';
 import { ActionPressable, Button, styles, type Palette } from './ui';
 
 type Point = { date: string; rate: number | null };
@@ -81,7 +81,7 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
             onPress={() => toggleSeries(item.id)}
             style={[s.legendItem, { borderColor: selected ? item.color : c.line, backgroundColor: selected ? c.soft : c.surface }]}>
             <View style={[s.sample, { backgroundColor: selected ? item.color : c.line }]} />
-            {item.archived && <HabitArchiveBadge c={c} />}
+            {item.archived && <Icon name="archive" color={c.accent} size={15} />}
             <Text numberOfLines={1} style={[styles.caption, s.legendLabel, { color: c.ink }]}>{item.label}</Text>
             <Text style={[styles.caption, { color: c.muted }]}>{rateLabel}</Text>
           </ActionPressable>;

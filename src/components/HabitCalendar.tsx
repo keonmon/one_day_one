@@ -115,7 +115,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
     <Panel c={c}>
       <View style={s.titleRow}>
         <View style={[styles.wrap, s.titleGroup]}>
-          {archived && <HabitArchiveBadge c={c} />}
+          {archived && <HabitArchiveBadge c={c} iconOnly />}
           <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flexShrink: 1 }]}>{habit.title}</Text>
         </View>
         {!archived && <ActionPressable accessibilityRole="button" accessibilityLabel={primary ? '대표 습관' : '대표로 설정'}

@@ -63,7 +63,7 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
       </View>
     </View>
     <Panel c={c}>
-      <RateBar c={c} label={filterLabel + ' 실천율'} rate={practiceRate(total.practiced, total.days)} />
+      <RateBar c={c} label="실천율" rate={practiceRate(total.practiced, total.days)} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
       {visibleHabits.some(isArchived) && <Text style={[styles.caption, { color: c.muted }]}>보관한 습관의 이전 기록도 포함해요. 쉬는 기간은 실천율에 반영하지 않아요.</Text>}
       {statusFilter !== 'archived' && <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" tone="primary" onPress={onOpenRemaining} />}
@@ -90,9 +90,10 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
               {habit.id === primaryId && <View accessible accessibilityLabel="대표 습관">
                 <Icon name="star-filled" color={c.primaryStar} size={16} />
               </View>}
-              {isArchived(habit) && <HabitArchiveBadge c={c} />}
               <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
-                accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id, swipeIds)} />
+                leading={isArchived(habit) ? <HabitArchiveBadge c={c} iconOnly /> : undefined}
+                accessibilityLabel={`${habit.title} 캘린더 열기${isArchived(habit) ? ', 보관 중' : ''}`}
+                onPress={() => onOpen(habit.id, swipeIds)} />
             </View>
             {isArchived(habit) && <Text style={[styles.caption, { color: c.muted }]}>
               {habit.archivePeriods.at(-1)?.startDate}부터 보관

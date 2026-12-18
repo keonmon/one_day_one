@@ -52,10 +52,11 @@ export function dayTextColor(background: string) {
 }
 
 
-export function HabitArchiveBadge({ c }: { c: Palette }) {
-  return <View style={[styles.row, s.archiveBadge, { backgroundColor: c.accentSoft }]}>
+export function HabitArchiveBadge({ c, iconOnly = false }: { c: Palette; iconOnly?: boolean }) {
+  return <View accessible={iconOnly} accessibilityLabel={iconOnly ? '보관 중' : undefined}
+    style={[styles.row, s.archiveBadge, { backgroundColor: c.accentSoft }]}>
     <Icon name="archive" color={c.accent} size={14} />
-    <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>보관 중</Text>
+    {!iconOnly && <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>보관 중</Text>}
   </View>;
 }
 
