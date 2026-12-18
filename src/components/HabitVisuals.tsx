@@ -52,6 +52,13 @@ export function dayTextColor(background: string) {
 }
 
 
+export function HabitArchiveBadge({ c }: { c: Palette }) {
+  return <View style={[styles.row, s.archiveBadge, { backgroundColor: c.accentSoft }]}>
+    <Icon name="archive" color={c.accent} size={14} />
+    <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>보관 중</Text>
+  </View>;
+}
+
 export function ColorPicker({ c, isDark, value, onChange, disabled }: {
   c: Palette; isDark: boolean; value: HabitColor; onChange: (color: HabitColor) => void; disabled?: boolean;
 }) {
@@ -166,6 +173,7 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
 });
 
 const s = StyleSheet.create({
+  archiveBadge: { alignSelf: 'center', flexShrink: 0, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, gap: 4 },
   colorChoice: { minWidth: 53, minHeight: 58, padding: 4, alignItems: 'center', justifyContent: 'center',
     gap: 4, borderRadius: 10, borderWidth: 1 },
   sample: { width: 28, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },

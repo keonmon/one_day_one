@@ -151,6 +151,7 @@ export async function getThemePreference() {
 export async function setThemePreference(isDark: boolean | undefined) {
   await (await database()).runAsync(SETTING, 'theme', isDark === undefined ? 'system' : isDark ? 'dark' : 'light');
 }
+export async function getArchiveGuideSeen() { return await getSetting('archive_guide_seen') === 'true'; }
 export async function getOnboardingComplete() { return await getSetting('onboarding_complete') === 'true'; }
 export async function setOnboardingComplete() { await (await database()).runAsync(SETTING, 'onboarding_complete', 'true'); }
 export async function getLastChallengeExport() { return getSetting('last_challenge_export'); }
@@ -344,7 +345,10 @@ export function setHabitArchived(id: number, archived: boolean) {
   return writeTransaction(async tx => {
     const habit = await getHabitDates(tx, id);
     const periods = nextArchivePeriods(habit, archived, localDateKey());
-    if (periods !== habit.archivePeriods) await tx.runAsync('UPDATE challenges SET archive_periods=? WHERE id=?', JSON.stringify(periods), id);
+    if (periods !== habit.archivePeriods) {
+      await tx.runAsync('UPDATE challenges SET archive_periods=? WHERE id=?', JSON.stringify(periods), id);
+      if (archived) await tx.runAsync(SETTING, 'archive_guide_seen', 'true');
+    }
     return periods;
   });
 }

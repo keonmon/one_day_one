@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { addChallengeReminder, deleteChallengeReminder, listChallengeReminders, setReminderEnabled, updateChallengeReminder,
+import { addChallengeReminder, deleteChallengeReminder, getArchiveGuideSeen, listChallengeReminders, setReminderEnabled, updateChallengeReminder,
   type ChallengeReminder } from '../data/database';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, ratePeriodStart, type DayRecord, type Habit, type HabitColor, type RatePeriod } from '../domain/challenge';
 import { DEFAULT_REMINDER_MESSAGE, listScheduledReminderIds } from '../services/reminders';
@@ -9,7 +9,7 @@ import type { ReminderScheduleFailure } from '../services/reminderSchedule';
 import { DismissibleDialog } from './DismissibleDialog';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection } from './HabitMilestones';
-import { ColorPicker, habitAccent } from './HabitVisuals';
+import { ColorPicker, HabitArchiveBadge, habitAccent } from './HabitVisuals';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, Panel, styles, type Palette } from './ui';
 
@@ -26,6 +26,7 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
   const [draft, setDraft] = useState<ReminderDraft>();
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [archiveGuideOpen, setArchiveGuideOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
@@ -84,6 +85,22 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
     setNotice('');
   }
 
+  function closeArchiveGuide() {
+    if (locked.current) return;
+    setArchiveGuideOpen(false);
+    setNotice('');
+  }
+
+  function requestArchive() {
+    void run(async () => {
+      if (!archived && !await getArchiveGuideSeen()) {
+        setArchiveGuideOpen(true);
+        return;
+      }
+      await onArchive(!archived);
+    });
+  }
+
   function saveReminder() {
     if (!canSchedule || !draft) return;
     if (!draft.message.trim()) return setNotice('알림 문구를 입력해 주세요.');
@@ -98,10 +115,11 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
   return <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
     <Panel c={c}>
       <View style={styles.row}>
+        {archived && <HabitArchiveBadge c={c} />}
         <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{habit.title}</Text>
         <HabitBadgeButton c={c} onPress={() => setShowBadges(true)} />
       </View>
-      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{archived ? ' · 보관 중' : ''}</Text>
+      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{archived ? ' · ' + habit.archivePeriods.at(-1)?.startDate + ' 보관' : ''}</Text>
       {habit.importedOn && <Text style={[styles.caption, { color: c.muted }]}>이 기기에 가져온 날짜 {habit.importedOn}</Text>}
       <Text style={[styles.bodyText, { color: c.ink }]}>실천율 {periodStats.rate === null ? '집계 전' : `${periodStats.rate}% · ${periodStats.practiced}/${periodStats.days}일`}</Text>
       <Text style={[styles.caption, { color: c.muted }]}>현재 연속 {stats.currentStreak}일 · 최고 연속 {stats.bestStreak}일</Text>
@@ -163,13 +181,30 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
       </View> : <Button c={c} label="알림 추가" icon="plus" disabled={busy} onPress={() => setDraft({ time: '20:00', message: DEFAULT_REMINDER_MESSAGE })} />)}
     </Panel>
     <Panel c={c}>
-      <Button c={c} label={archived ? '보관함에서 꺼내기' : '보관하기'} icon="bookmark" disabled={busy}
-        onPress={() => void run(() => onArchive(!archived))} />
+      <Button c={c} label={archived ? '보관함에서 꺼내기' : '보관하기'} icon="archive" disabled={busy}
+        onPress={requestArchive} />
       <Button c={c} label="습관 삭제" tone="danger" disabled={busy} onPress={() => {
         setNotice('');
         setConfirmDelete(true);
       }} />
     </Panel>
+    {archiveGuideOpen && <DismissibleDialog c={c} busy={busy} onClose={closeArchiveGuide}>
+      <View style={styles.wrap}>
+        <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>습관을 보관할까요?</Text>
+      </View>
+      <Text style={[styles.bodyText, { color: c.ink }]}>지금까지 쌓아온 기록과 배지는 남아요. 보관하는 동안 새 실천 기록과 알림을 쉬고, 쉬는 날짜는 실천율 집계에서 제외해요. 언제든 다시 시작할 수 있어요.</Text>
+      <View style={[s.archiveExamples, { backgroundColor: c.soft }]}>
+        <Text style={[styles.section, { color: c.ink }]}>이럴 때 보관해 보세요</Text>
+        <Text style={[styles.bodyText, { color: c.ink }]}>• 습관이 익숙해져 매일 기록할 필요가 없을 때</Text>
+        <Text style={[styles.bodyText, { color: c.ink }]}>• 여행이나 휴식으로 잠시 쉬고 싶을 때</Text>
+        <Text style={[styles.bodyText, { color: c.ink }]}>• 새로운 목표를 시작하며 지난 기록을 남겨두고 싶을 때</Text>
+      </View>
+      {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{notice}</Text>}
+      <View style={styles.wrap}>
+        <Button c={c} label="취소" disabled={busy} onPress={closeArchiveGuide} />
+        <Button c={c} label="보관하기" icon="archive" tone="primary" style={{ flex: 1 }} disabled={busy} onPress={() => void run(() => onArchive(true))} />
+      </View>
+    </DismissibleDialog>}
     {confirmDelete ? <DismissibleDialog c={c} busy={busy} onClose={closeDeleteConfirmation}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>습관을 삭제할까요?</Text>
       <Text style={[styles.bodyText, { color: c.ink }]}>‘{habit.title}’의 실천 기록과 메모가 함께 삭제돼요.</Text>
@@ -178,10 +213,13 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
         <Button c={c} label="취소" disabled={busy} onPress={closeDeleteConfirmation} />
         <Button c={c} label="습관 삭제 확인" tone="danger" disabled={busy} onPress={() => void run(onDelete)} />
       </View>
-    </DismissibleDialog> : !!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink }]}>{notice}</Text>}
+    </DismissibleDialog> : !archiveGuideOpen && !!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink }]}>{notice}</Text>}
     {picker && draft && <ReminderTimePicker visible initialTime={draft.time} isDark={isDark} onCancel={() => setPicker(false)}
       onConfirm={time => { if (time) setDraft({ ...draft, time }); setPicker(false); }} />}
   </ScrollView>;
 }
 
-const s = StyleSheet.create({ reminder: { borderTopWidth: 1, paddingTop: 9, gap: 7 } });
+const s = StyleSheet.create({
+  reminder: { borderTopWidth: 1, paddingTop: 9, gap: 7 },
+  archiveExamples: { borderRadius: 14, padding: 12, gap: 6 },
+});

@@ -19,7 +19,7 @@ const assets = {
   'chevron-down': require('../../assets/ui-icons/chevron-down.png'),
   calendar: require('../../assets/ui-icons/calendar.png'),
   chart: require('../../assets/ui-icons/chart.png'),
-  bookmark: require('../../assets/ui-icons/bookmark.png'),
+  archive: require('../../assets/ui-icons/archive.png'),
   target: require('../../assets/ui-icons/target.png'),
   flag: require('../../assets/ui-icons/flag.png'),
   close: require('../../assets/ui-icons/close.png'),

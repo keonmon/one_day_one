@@ -4,8 +4,6 @@ export const HABIT_SORT_OPTIONS = {
   manual: { label: '기본 순서', direction: undefined },
   'started-asc': { label: '시작일', direction: 'asc' },
   started: { label: '시작일', direction: 'desc' },
-  name: { label: '이름', direction: 'asc' },
-  'name-desc': { label: '이름', direction: 'desc' },
   'rate-asc': { label: '실천율', direction: 'asc' },
   rate: { label: '실천율', direction: 'desc' },
   practiced: { label: '최근 실천순', direction: undefined },
@@ -16,7 +14,7 @@ export const HABIT_SORT_OPTIONS = {
 export type HabitSort = keyof typeof HABIT_SORT_OPTIONS;
 export type HabitList = 'home' | 'stats' | 'archive';
 
-const STANDARD_SORTS: readonly HabitSort[] = ['manual', 'started-asc', 'started', 'name', 'name-desc', 'rate-asc', 'rate', 'practiced', 'times'];
+const STANDARD_SORTS: readonly HabitSort[] = ['manual', 'started-asc', 'started', 'rate-asc', 'rate', 'practiced', 'times'];
 const HABIT_LIST_SORTS: Record<HabitList, readonly HabitSort[]> = {
   home: STANDARD_SORTS,
   stats: STANDARD_SORTS,
@@ -32,7 +30,6 @@ export function nextHabitSort(list: HabitList, sort: HabitSort): HabitSort {
   return options[(options.indexOf(sort) + 1) % options.length];
 }
 
-const habitNames = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
 type SortRow = { habit: Habit; days: DayRecord[]; stats: { times: number; rate: number | null; days: number; practiced: number } };
 
 function recentPracticeDate({ habit, days }: SortRow, today: string) {
@@ -42,7 +39,7 @@ function recentPracticeDate({ habit, days }: SortRow, today: string) {
 
 export function habitSortDetail(row: SortRow, sort: HabitSort, position: number, today: string) {
   switch (sort) {
-    case 'manual': case 'name': case 'name-desc': return `목록 ${position}번째`;
+    case 'manual': return `목록 ${position}번째`;
     case 'started-asc': case 'started': return `시작일 · ${row.habit.startDate}`;
     case 'rate-asc': case 'rate': return row.stats.rate === null ? '실천율 · 집계 전' : `실천율 · ${row.stats.rate}%`;
     case 'practiced': return `최근 실천 · ${recentPracticeDate(row, today) || '기록 없음'}`;
@@ -54,8 +51,6 @@ export function habitSortDetail(row: SortRow, sort: HabitSort, position: number,
 export function sortHabitRows<Row extends SortRow>(rows: Row[], sort: HabitSort, today: string): Row[] {
   switch (sort) {
     case 'manual': return rows;
-    case 'name': case 'name-desc': return [...rows].sort((a, b) =>
-      (sort === 'name' ? 1 : -1) * habitNames.compare(a.habit.title, b.habit.title));
     case 'started-asc': return [...rows].sort((a, b) => a.habit.startDate.localeCompare(b.habit.startDate) || a.habit.id - b.habit.id);
     case 'started': return [...rows].sort((a, b) => b.habit.startDate.localeCompare(a.habit.startDate) || b.habit.id - a.habit.id);
     case 'times': return [...rows].sort((a, b) => b.stats.times - a.stats.times);

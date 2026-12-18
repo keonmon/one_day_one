@@ -5,33 +5,45 @@ import { habitSortDetail, sortHabitRows, type HabitSort } from '../domain/habitS
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { HabitSortControl } from './HabitSortControl';
-import { blend, habitAccent } from './HabitVisuals';
+import { blend, habitAccent, HabitArchiveBadge } from './HabitVisuals';
 import { Icon } from './Icon';
 import { Button, Panel, styles, type Palette } from './ui';
 
-export function HabitOverview({ c, isDark, habits, records, today, primaryId, sort, onSort, period, onPeriod, onOpen, remainingCount, onOpenRemaining }: {
+const HABIT_STATUS_OPTIONS = [
+  { value: 'all', label: '전체' },
+  { value: 'active', label: '진행 중' },
+  { value: 'archived', label: '보관 중' },
+] as const;
+
+export type HabitStatusFilter = typeof HABIT_STATUS_OPTIONS[number]['value'];
+
+export function HabitOverview({ c, isDark, habits, records, today, primaryId, sort, onSort, period, onPeriod, statusFilter, onStatusFilter, onOpen, remainingCount, onOpenRemaining }: {
   c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>; today: string; primaryId: number | null;
   sort: HabitSort; onSort: (sort: HabitSort) => Promise<void>; onOpen: (id: number, swipeIds: readonly number[]) => void;
   period: RatePeriod; onPeriod: (period: RatePeriod) => void;
+  statusFilter: HabitStatusFilter; onStatusFilter: (status: HabitStatusFilter) => void;
   remainingCount: number; onOpenRemaining: () => void;
 }) {
   const [showBadges, setShowBadges] = useState(false);
+  const visibleHabits = useMemo(() => habits.filter(habit =>
+    statusFilter === 'all' || isArchived(habit) === (statusFilter === 'archived')), [habits, statusFilter]);
+  const filterLabel = HABIT_STATUS_OPTIONS.find(option => option.value === statusFilter)?.label ?? '전체';
   const start = ratePeriodStart(period, today);
   const dates = useMemo(() => {
-    if (!habits.length) return [];
-    const first = start ?? habits.reduce((earliest, habit) => habit.startDate < earliest ? habit.startDate : earliest, today);
+    if (!visibleHabits.length) return [];
+    const first = start ?? visibleHabits.reduce((earliest, habit) => habit.startDate < earliest ? habit.startDate : earliest, today);
     return habitRateDates(first, today);
-  }, [habits, start, today]);
-  const rows = useMemo(() => habits.map(habit => {
+  }, [visibleHabits, start, today]);
+  const rows = useMemo(() => visibleHabits.map(habit => {
     const days = records[habit.id] ?? [];
     const lifetime = habitStats(habit, days, today);
     return { habit, days, lifetime, stats: start ? habitStats(habit, days, today, start) : lifetime,
       history: habitRateHistory(habit, days, dates, today, start) };
-  }), [dates, habits, records, start, today]);
+  }), [dates, visibleHabits, records, start, today]);
   const sorted = useMemo(() => sortHabitRows(rows, sort, today), [rows, sort, today]);
   const swipeIds = sorted.map(({ habit }) => habit.id);
   const series = sorted.map(({ habit, history }) => ({
-    id: habit.id, label: habit.title, color: habitAccent(isDark, habit.color), points: history,
+    id: habit.id, label: habit.title, color: habitAccent(isDark, habit.color), points: history, archived: isArchived(habit),
   }));
   const total = rows.reduce((sum, { stats }) => ({
     days: sum.days + stats.days, practiced: sum.practiced + stats.practiced, times: sum.times + stats.times,
@@ -44,19 +56,28 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
     </View>
     <View style={[s.stickyFilters, { backgroundColor: c.bg }]}>
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
+      <View style={s.statusFilters}>
+        {HABIT_STATUS_OPTIONS.map(({ value, label }) => <Button key={value} c={c} label={label}
+          accessibilityLabel={label + ' 습관'} pressed={statusFilter === value} tone="outline"
+          style={s.statusButton} onPress={() => onStatusFilter(value)} />)}
+      </View>
     </View>
     <Panel c={c}>
-      <RateBar c={c} label="전체 실천율" rate={practiceRate(total.practiced, total.days)} />
+      <RateBar c={c} label={filterLabel + ' 실천율'} rate={practiceRate(total.practiced, total.days)} />
       <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
-      <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" tone="primary" onPress={onOpenRemaining} />
+      {visibleHabits.some(isArchived) && <Text style={[styles.caption, { color: c.muted }]}>보관한 습관의 이전 기록도 포함해요. 쉬는 기간은 실천율에 반영하지 않아요.</Text>}
+      {statusFilter !== 'archived' && <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" tone="primary" onPress={onOpenRemaining} />}
     </Panel>
-    {showBadges && <HabitBadgeCollection c={c} allHabits title="전체 습관" sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
+    {showBadges && <HabitBadgeCollection c={c} allHabits title={filterLabel + ' 습관'} sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
       onClose={() => setShowBadges(false)} />}
     <Panel c={c}>
       <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>습관별 실천율 비교</Text>
       <HabitRateChart c={c} label="습관별 실천율 비교" dates={dates} series={series} />
       <Text style={[styles.caption, { color: c.muted }]}>선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.</Text>
     </Panel>
+    {rows.length === 0 && <Panel c={c}>
+      <Text style={[styles.bodyText, { color: c.muted }]}>{statusFilter === 'all' ? '아직 등록된 습관이 없어요.' : filterLabel + ' 습관이 없어요.'}</Text>
+    </Panel>}
     {rows.length > 0 && <View style={s.sortedSection}>
       <HabitSortControl c={c} list="stats" value={sort} onChange={onSort} />
       <View style={s.cards}>
@@ -69,11 +90,15 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
               {habit.id === primaryId && <View accessible accessibilityLabel="대표 습관">
                 <Icon name="star-filled" color={c.primaryStar} size={16} />
               </View>}
+              {isArchived(habit) && <HabitArchiveBadge c={c} />}
               <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
                 accessibilityLabel={`${habit.title} 캘린더 열기`} onPress={() => onOpen(habit.id, swipeIds)} />
             </View>
+            {isArchived(habit) && <Text style={[styles.caption, { color: c.muted }]}>
+              {habit.archivePeriods.at(-1)?.startDate}부터 보관
+            </Text>}
             {showsSortDetail && <Text style={[styles.caption, { color: c.muted }]}>{habitSortDetail(row, sort, index + 1, today)}</Text>}
-            <RateBar c={c} color={color} label={isArchived(habit) ? '실천율 · 보관 중' : '실천율'} rate={stats.rate} />
+            <RateBar c={c} color={color} label="실천율" rate={stats.rate} />
             <Text style={[styles.caption, { color: c.muted }]}>시작일 {habit.startDate} · 실천 {stats.practiced}일 / 진행 {stats.days}일{sort === 'times' ? '' : ` · 총 ${stats.times}회`}</Text>
             <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
           </Panel>;
@@ -97,7 +122,9 @@ function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label:
 }
 
 const s = StyleSheet.create({
-  stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4 },
+  stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4, gap: 6 },
+  statusFilters: { flexDirection: 'row', gap: 6 },
+  statusButton: { flex: 1, minWidth: 0, minHeight: 36, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 10 },
   sortedSection: { gap: 2 },
   cards: { gap: 16 },
   habitButton: { flex: 1 },

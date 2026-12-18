@@ -22,7 +22,7 @@ import { HabitPracticeCancelDialog, HabitPracticeEditor, HabitPracticeTimeline, 
 } from './src/components/HabitPracticeLog';
 import { HabitHome } from './src/components/HabitHome';
 import { HabitBadgeAwardDialog } from './src/components/HabitMilestones';
-import { HabitOverview } from './src/components/HabitOverview';
+import { HabitOverview, type HabitStatusFilter } from './src/components/HabitOverview';
 import { HabitSetup } from './src/components/HabitSetup';
 import { useWebInert } from './src/hooks/useWebInert';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
@@ -55,6 +55,7 @@ function AppContent() {
   const [notice, setNotice] = useState('');
   const [remainingOnly, setRemainingOnly] = useState(false);
   const [overviewPeriod, setOverviewPeriod] = useState<RatePeriod>('all');
+  const [overviewStatus, setOverviewStatus] = useState<HabitStatusFilter>('all');
   const [feedback, setFeedback] = useState<SavedRecordFeedback>();
   const [practiceEntrance, setPracticeEntrance] = useState<{ id: number; habitId: number; calendar: boolean; timeline: boolean }>();
   const [practiceExits, setPracticeExits] = useState<ExitingPractice[]>([]);
@@ -234,11 +235,12 @@ function AppContent() {
       remainingIds={remainingIds} remainingOnly={remainingOnly} onToggleRemaining={() => setRemainingOnly(value => !value)}
       archived={homeList === 'archive'} primaryId={primaryId}
       onOpen={(id, initialDate, swipeIds) => push({ type: 'calendar', id, initialDate, swipeIds })}
-      onCreate={() => push({ type: 'create' })} onMove={move} />
+      onCreate={() => push({ type: 'create' })} onOpenArchive={() => push({ type: 'archive' })} onMove={move} />
     : screen.type === 'stats' ? <HabitOverview c={c} isDark={isDark} habits={habits} records={records} today={today}
       primaryId={primaryId} sort={sorts.stats} onSort={sort => changeSort('stats', sort)}
       remainingCount={remainingIds.size} onOpenRemaining={() => { setRemainingOnly(true); goHome(); }}
-      period={overviewPeriod} onPeriod={setOverviewPeriod} onOpen={(id, swipeIds) => push({ type: 'calendar', id, swipeIds })} />
+      period={overviewPeriod} onPeriod={setOverviewPeriod} statusFilter={overviewStatus} onStatusFilter={setOverviewStatus}
+      onOpen={(id, swipeIds) => push({ type: 'calendar', id, swipeIds })} />
     : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
       entries={entries} exits={practiceExits} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}
       reduceMotion={reduceMotion} onEntered={finishTimelineEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId} />
@@ -328,7 +330,7 @@ function AppContent() {
           <Button c={c} label="새 습관 만들기" icon="plus" onPress={() => push({ type: 'create' })} />
           <Button c={c} label="전체 기록" icon="chart" onPress={() => push({ type: 'stats' })} />
           <Button c={c} label="실천 타임라인" icon="clock" onPress={() => push({ type: 'practice' })} />
-          <Button c={c} label="보관함" icon="bookmark" onPress={() => push({ type: 'archive' })} />
+          <Button c={c} label="보관함" icon="archive" onPress={() => push({ type: 'archive' })} />
           <Button c={c} label="설정" icon="settings" onPress={() => push({ type: 'settings' })} />
         </Panel>
       </SafeAreaView>

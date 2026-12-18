@@ -5,7 +5,7 @@ import { addDays, canRecordToday, habitStats, isArchived, isPausedOn, mondayInde
 import { earnedHabitBadges } from '../domain/habitBadges';
 import type { HabitPractice } from '../domain/habitPractice';
 import { HabitPracticeRow, PRACTICE_ROW_GAP, PRACTICE_ROW_MIN_HEIGHT, practiceRowsWithExits, type ExitingPractice } from './HabitPracticeLog';
-import { dayTextColor, emptyDayColor, habitAccent, practiceShade, WEEKDAYS } from './HabitVisuals';
+import { dayTextColor, emptyDayColor, habitAccent, HabitArchiveBadge, practiceShade, WEEKDAYS } from './HabitVisuals';
 import { HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { Icon } from './Icon';
 import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
@@ -114,7 +114,10 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
   const header = <View style={s.header}>
     <Panel c={c}>
       <View style={s.titleRow}>
-        <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{habit.title}</Text>
+        <View style={[styles.wrap, s.titleGroup]}>
+          {archived && <HabitArchiveBadge c={c} />}
+          <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flexShrink: 1 }]}>{habit.title}</Text>
+        </View>
         {!archived && <ActionPressable accessibilityRole="button" accessibilityLabel={primary ? '대표 습관' : '대표로 설정'}
           accessibilityState={{ selected: primary }} onPress={primary ? undefined : onPrimary}
           style={[styles.button, styles.iconButton, { backgroundColor: c.soft }]}>
@@ -122,7 +125,11 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
         </ActionPressable>}
         <Button c={c} label="상세" icon="settings" onPress={onDetails} />
       </View>
-      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{archived ? ' · 보관 중' : ''}</Text>
+      {archived && <>
+        <Text style={[styles.caption, { color: c.muted }]}>{habit.archivePeriods.at(-1)?.startDate}부터 보관</Text>
+        <Text style={[styles.caption, { color: c.muted }]}>새 실천 기록과 알림을 쉬고 있어요. 상세에서 다시 시작할 수 있어요.</Text>
+      </>}
+      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작</Text>
       <Text style={[styles.bodyText, { color: c.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
       <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
       <ActionPressable accessibilityRole="button" onPress={() => setShowBadges(true)} style={s.badgeLink}>
@@ -208,6 +215,7 @@ const s = StyleSheet.create({
   list: { flex: 1, minHeight: 0 },
   header: { gap: 16, paddingBottom: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  titleGroup: { flex: 1, minWidth: 0, columnGap: 6, rowGap: 4 },
   badgeLink: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   week: { flexDirection: 'row', gap: 3 },

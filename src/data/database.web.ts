@@ -128,6 +128,7 @@ export async function getThemePreference() {
   return theme === 'dark' ? true : theme === 'light' ? false : undefined;
 }
 export async function setThemePreference(isDark: boolean | undefined) { setSetting('theme', isDark === undefined ? 'system' : isDark ? 'dark' : 'light'); }
+export async function getArchiveGuideSeen() { return store().settings.archive_guide_seen === 'true'; }
 export async function getOnboardingComplete() { return store().settings.onboarding_complete === 'true'; }
 export async function setOnboardingComplete() { setSetting('onboarding_complete', 'true'); }
 export async function getLastChallengeExport() { return store().settings.last_challenge_export; }
@@ -250,7 +251,11 @@ export async function setHabitArchived(id: number, archived: boolean) {
   const habit = data.challenges.find(item => item.id === id);
   if (!habit) throw new Error('습관을 찾지 못했어요.');
   const archivePeriods = nextArchivePeriods(habit, archived, localDateKey());
-  if (archivePeriods !== habit.archivePeriods) persist({ ...data, challenges: data.challenges.map(item => item.id === id ? { ...item, archivePeriods } : item) });
+  if (archivePeriods !== habit.archivePeriods) persist({
+    ...data,
+    challenges: data.challenges.map(item => item.id === id ? { ...item, archivePeriods } : item),
+    settings: archived ? { ...data.settings, archive_guide_seen: 'true' } : data.settings,
+  });
   return archivePeriods;
 }
 

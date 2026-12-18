@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { dayNumber, type RatePeriod } from '../domain/challenge';
+import { HabitArchiveBadge } from './HabitVisuals';
 import { ActionPressable, Button, styles, type Palette } from './ui';
 
 type Point = { date: string; rate: number | null };
-type Series = { id: number; label: string; color: string; points: Point[] };
+type Series = { id: number; label: string; color: string; points: Point[]; archived?: boolean };
 const LEVELS = [100, 75, 50, 25, 0];
 
 export function HabitRatePeriodPicker({ c, period, onPeriod }: { c: Palette; period: RatePeriod; onPeriod: (value: RatePeriod) => void }) {
@@ -74,12 +75,13 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
           const rate = item.points.at(-1)?.rate;
           const selected = rate != null && !hiddenIds.has(item.id);
           const rateLabel = rate == null ? '집계 전' : `${rate}%`;
-          return <ActionPressable key={item.id} accessibilityRole="checkbox" accessibilityLabel={`${item.label}, ${rateLabel}`}
+          return <ActionPressable key={item.id} accessibilityRole="checkbox" accessibilityLabel={`${item.label}${item.archived ? ", 보관 중" : ""}, ${rateLabel}`}
             accessibilityState={{ checked: selected, disabled: rate == null }} aria-checked={selected}
             disabled={rate == null}
             onPress={() => toggleSeries(item.id)}
             style={[s.legendItem, { borderColor: selected ? item.color : c.line, backgroundColor: selected ? c.soft : c.surface }]}>
             <View style={[s.sample, { backgroundColor: selected ? item.color : c.line }]} />
+            {item.archived && <HabitArchiveBadge c={c} />}
             <Text numberOfLines={1} style={[styles.caption, s.legendLabel, { color: c.ink }]}>{item.label}</Text>
             <Text style={[styles.caption, { color: c.muted }]}>{rateLabel}</Text>
           </ActionPressable>;

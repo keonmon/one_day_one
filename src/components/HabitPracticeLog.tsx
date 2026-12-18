@@ -160,6 +160,7 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
   const [date, setDate] = useState(entry.date);
   const [time, setTime] = useState(originalTime);
   const [note, setNote] = useState(entry.note);
+  const noteInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -186,7 +187,7 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
 
   const close = () => { if (!locked.current) onClose(); };
 
-  return <DismissibleDialog c={c} busy={busy} onClose={close} onRequestClose={() => {
+  return <DismissibleDialog c={c} busy={busy} onClose={close} onShow={() => noteInput.current?.focus()} onRequestClose={() => {
     if (locked.current) return;
     if (picker) setPicker(undefined);
     else if (confirmDelete) setConfirmDelete(false);
@@ -197,7 +198,7 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
       <Button c={c} label="" icon="close" accessibilityLabel="메모 편집 닫기" onPress={close} disabled={busy} />
     </View>
     <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
-    <TextInput accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
+    <TextInput ref={noteInput} accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
       maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
     <View style={styles.row}>
       <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 시간 · {time}</Text>

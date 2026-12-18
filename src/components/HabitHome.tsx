@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { habitStats, type DayRecord, type Habit } from '../domain/challenge';
 import { habitSortDetail, sortHabitRows, type HabitSort } from '../domain/habitSort';
-import { graphZeroDayColor, habitAccent, HabitHistoryGraph, practiceShade } from './HabitVisuals';
+import { graphZeroDayColor, habitAccent, HabitArchiveBadge, HabitHistoryGraph, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
 import { HabitStreaks } from './HabitMilestones';
 import { HabitOrderEditor } from './HabitOrderEditor';
@@ -11,12 +11,12 @@ import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
 
 const EMPTY_RECORDS: DayRecord[] = [];
 
-export function HabitHome({ c, isDark, habits, records, today, remainingIds, remainingOnly, onToggleRemaining, archived, primaryId, sort, onSort, onOpen, onCreate, onMove }: {
+export function HabitHome({ c, isDark, habits, records, today, remainingIds, remainingOnly, onToggleRemaining, archived, primaryId, sort, onSort, onOpen, onCreate, onOpenArchive, onMove }: {
   c: Palette; isDark: boolean; habits: Habit[]; records: Record<number, DayRecord[]>;
   today: string; remainingIds: ReadonlySet<number>; remainingOnly: boolean; onToggleRemaining: () => void; archived: boolean; primaryId: number | null;
   sort: HabitSort; onSort: (sort: HabitSort) => Promise<void>;
   onOpen: (id: number, initialDate?: string, swipeIds?: readonly number[]) => void;
-  onCreate: () => void; onMove: (id: number, step: number) => Promise<void>;
+  onCreate: () => void; onOpenArchive: () => void; onMove: (id: number, step: number) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,8 +71,12 @@ export function HabitHome({ c, isDark, habits, records, today, remainingIds, rem
     ListHeaderComponent={<View style={s.header}>
       <View style={s.titleRow}>
         {archived ? <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>보관함</Text>
-          : <Button c={c} label="새 습관 만들기" icon="plus" tone="primary" onPress={onCreate} />}
+          : <>
+            <Button c={c} label="새 습관 만들기" icon="plus" tone="primary" onPress={onCreate} />
+            <Button c={c} label="" icon="archive" accessibilityLabel="보관함 열기" style={{ marginLeft: 'auto' }} onPress={onOpenArchive} />
+          </>}
       </View>
+      {archived && <Text style={[styles.bodyText, { color: c.muted }]}>잠시 쉬거나 마무리한 습관을 보관하는 공간이에요. 쌓아온 기록과 배지는 남고, 보관 기간의 알림과 실천율 집계는 쉬어가요. 습관 상세에서 다시 시작할 수 있어요.</Text>}
       {(habits.length > 0 || !archived) && <View>
         <View style={s.controls}>
           <View testID="habit-history-legend" accessible style={s.legend}
@@ -114,6 +118,7 @@ export function HabitHome({ c, isDark, habits, records, today, remainingIds, rem
         <ActionPressable accessibilityRole="button" accessibilityLabel={`${habit.title} 캘린더 열기`} accessibilityHint={primary ? '대표 습관' : undefined}
           onPress={() => onOpen(habit.id, undefined, swipeIds)} onLongPress={sort === 'manual' ? editOrder : undefined} style={s.cardHeading}>
           <View aria-hidden style={[s.colorMark, { backgroundColor: accent }]} />
+          {archived && <HabitArchiveBadge c={c} />}
           <Text numberOfLines={2} style={[styles.section, s.cardTitle, { color: c.ink }]}>{habit.title}</Text>
           {primary && <Icon name="star-filled" color={c.primaryStar} size={15} />}
           {!archived && <Text style={[styles.caption, { color: c.muted }]}>오늘 {count}회</Text>}
