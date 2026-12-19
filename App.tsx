@@ -90,7 +90,7 @@ function AppContent() {
   }, [calendarGroup, habits, swipeIds]);
   const editingEntry = editEntryId === undefined ? undefined : entries.find(entry => entry.id === editEntryId);
   const editingHabit = editingEntry && habits.find(habit => habit.id === editingEntry.habitId);
-  const ads = useAdMob(onboarded === true && !preview);
+  const ads = useAdMob(onboarded === true && !preview && !launchVisible);
   const { loadBadgeHistory, nextAward, acknowledgeAward } = useHabitBadgeAwards(habits, records, today, onboarded !== null);
   const awardEntryId = !reduceMotion && nextAward && screen.type === 'calendar' && screen.id === nextAward.habit.id
     && practiceEntrance?.habitId === screen.id && practiceEntrance.calendar ? practiceEntrance.id : undefined;

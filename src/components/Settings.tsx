@@ -1,6 +1,6 @@
 import { getLanguage, SUPPORTED_LANGUAGES, t, type AppLanguage } from '../i18n';
 import React, { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import type { ReminderPermission } from '../services/reminderPermission';
 import type { Habit } from '../domain/challenge';
 import { ChallengeTransfer } from './ChallengeTransfer';
@@ -16,6 +16,13 @@ const THEME_OPTIONS = [
 const LANGUAGE_NAMES: Record<AppLanguage, string> = {
   ko: '한국어', en: 'English', ja: '日本語', es: 'Español', 'pt-BR': 'Português (Brasil)',
 };
+
+const LEGAL_SITE = 'https://keonmon.github.io/keonmonstudio';
+const LEGAL_LINKS = [
+  { path: 'privacy', label: '개인정보처리방침' },
+  { path: 'terms', label: '이용약관' },
+  { path: 'support', label: '고객지원' },
+] as const;
 
 export function Settings({ c, themePreference, onTheme, languagePreference, onLanguage, permission, onPermission, onPreview, onSeed, onAdPrivacy, onAdRetry,
   reminderSyncFailed, reminderFailureCount, onReminderSync, challenges, onImported }: {
@@ -127,6 +134,18 @@ export function Settings({ c, themePreference, onTheme, languagePreference, onLa
             await onSeed();
             return t('테스트 습관을 추가했어요.');
           }, t('테스트 습관을 추가하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.'))} />}
+      </Panel>
+      <Panel c={c}>
+        <Text style={[styles.section, { color: c.ink }]}>{t('정책 및 지원')}</Text>
+        {LEGAL_LINKS.map(({ path, label }) => (
+          <Button key={path} c={c} label={t(label)} icon="chevron-right" tone="outline" disabled={busy}
+            onPress={() => void run(async () => {
+              const language = getLanguage();
+              const localePath = language === 'en' ? '' : `${language}/`;
+              await Linking.openURL(`${LEGAL_SITE}/${path}/one-day-one/${localePath}`);
+            }, t('페이지를 열지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.'))} />
+        ))}
+        <Text style={[styles.caption, { color: c.muted }]}>keonmon Studio</Text>
       </Panel>
       {!!notice && <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.accent }]}>{notice}</Text>}
     </ScrollView>
