@@ -2,17 +2,20 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { dayNumber, type RatePeriod } from '../domain/challenge';
 import { Icon } from './Icon';
-import { ActionPressable, Button, styles, type Palette } from './ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, SelectionGroup, styles, type Palette } from './ui';
 
 type Point = { date: string; rate: number | null };
 type Series = { id: number; label: string; color: string; points: Point[]; archived?: boolean };
 const LEVELS = [100, 75, 50, 25, 0];
+const RATE_PERIOD_OPTIONS = [
+  { value: 7, label: '최근 7일' },
+  { value: 30, label: '최근 30일' },
+  { value: 'all', label: '전체 기간' },
+] as const;
 
 export function HabitRatePeriodPicker({ c, period, onPeriod }: { c: Palette; period: RatePeriod; onPeriod: (value: RatePeriod) => void }) {
-  return <View style={styles.wrap}>
-    {([7, 30, 'all'] as const).map(option => <Button key={option} c={c} label={option === 'all' ? '전체 기간' : `최근 ${option}일`}
-      pressed={period === option} tone="outline" onPress={() => onPeriod(option)} />)}
-  </View>;
+  return <SelectionGroup<RatePeriod> c={c} accessibilityLabel="집계 기간"
+    options={RATE_PERIOD_OPTIONS} value={period} onChange={onPeriod} />;
 }
 
 export function HabitRateChart({ c, label, dates, series }: { c: Palette; label: string; dates: string[]; series: Series[] }) {
@@ -52,7 +55,7 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
       <View aria-hidden style={[s.axes, { height }]}>
         <View style={s.yLabels}>
           {LEVELS.map(level => <Text key={level} style={[s.axisText, {
-            color: c.muted, top: (100 - level) * height / 100 - 6,
+            color: c.muted, top: (100 - level) * height / 100 - 7,
           }]}>{level}%</Text>)}
         </View>
         <View style={s.plot} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
@@ -116,17 +119,17 @@ const s = StyleSheet.create({
   section: { gap: 10 },
   chart: { paddingTop: 9, paddingRight: 5, gap: 6 },
   axes: { flexDirection: 'row', gap: 6 },
-  yLabels: { width: 34 },
-  axisText: { position: 'absolute', right: 0, fontSize: 10, lineHeight: 12, fontVariant: ['tabular-nums'] },
+  yLabels: { width: 38 },
+  axisText: { position: 'absolute', right: 0, fontSize: 11, lineHeight: 14, fontVariant: ['tabular-nums'] },
   plot: { flex: 1, position: 'relative' },
   empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   rule: { position: 'absolute', left: 0, right: 0, height: 1 },
   segment: { position: 'absolute', height: 2, borderRadius: 1 },
   dot: { position: 'absolute', width: 6, height: 6, borderRadius: 3 },
-  xLabels: { marginLeft: 40, flexDirection: 'row', justifyContent: 'space-between' },
+  xLabels: { marginLeft: 44, flexDirection: 'row', justifyContent: 'space-between' },
   singleDate: { justifyContent: 'center' },
   legend: { gap: 6 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, maxWidth: '100%',
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: CONTROL_HEIGHT.auxiliary, maxWidth: '100%',
     paddingHorizontal: 8, borderWidth: 1, borderRadius: 10 },
   legendLabel: { flexShrink: 1, minWidth: 0 },
   sample: { width: 14, height: 3, borderRadius: 2 },

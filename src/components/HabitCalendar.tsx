@@ -8,7 +8,7 @@ import { HabitPracticeRow, PRACTICE_ROW_GAP, PRACTICE_ROW_MIN_HEIGHT, practiceRo
 import { dayTextColor, emptyDayColor, habitAccent, HabitArchiveBadge, practiceShade, WEEKDAYS } from './HabitVisuals';
 import { HabitBadgeCollection, HabitStreaks } from './HabitMilestones';
 import { Icon } from './Icon';
-import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, Panel, styles, type Palette } from './ui';
 
 function shiftMonth(month: string, offset: number) {
   const [year, number] = month.split('-').map(Number);
@@ -113,11 +113,20 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
 
   const header = <View style={s.header}>
     <Panel c={c}>
-      <View style={s.titleRow}>
-        <View style={[styles.wrap, s.titleGroup]}>
-          {archived && <HabitArchiveBadge c={c} iconOnly />}
-          <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flexShrink: 1 }]}>{habit.title}</Text>
-        </View>
+      <View style={[styles.wrap, s.titleGroup]}>
+        {archived && <HabitArchiveBadge c={c} />}
+        <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flexShrink: 1 }]}>{habit.title}</Text>
+      </View>
+      <View style={[styles.wrap, s.dateGroup]}>
+        <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작</Text>
+        {archived && <Text style={[styles.caption, { color: c.muted }]}>{habit.archivePeriods.at(-1)?.startDate}부터 보관</Text>}
+      </View>
+      {archived && <Text style={[styles.caption, { color: c.muted }]}>새 실천 기록과 알림을 쉬고 있어요. 상세에서 다시 시작할 수 있어요.</Text>}
+      <Text style={[styles.bodyText, { color: c.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
+      <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
+      <View style={styles.wrap}>
+        <Button c={c} label={`배지: ${earnedHabitBadges(stats).length}개`} icon="chevron-right" tone="outline"
+          style={s.badgeButton} onPress={() => setShowBadges(true)} />
         {!archived && <ActionPressable accessibilityRole="button" accessibilityLabel={primary ? '대표 습관' : '대표로 설정'}
           accessibilityState={{ selected: primary }} onPress={primary ? undefined : onPrimary}
           style={[styles.button, styles.iconButton, { backgroundColor: c.soft }]}>
@@ -125,16 +134,6 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
         </ActionPressable>}
         <Button c={c} label="상세" icon="settings" onPress={onDetails} />
       </View>
-      {archived && <>
-        <Text style={[styles.caption, { color: c.muted }]}>{habit.archivePeriods.at(-1)?.startDate}부터 보관</Text>
-        <Text style={[styles.caption, { color: c.muted }]}>새 실천 기록과 알림을 쉬고 있어요. 상세에서 다시 시작할 수 있어요.</Text>
-      </>}
-      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작</Text>
-      <Text style={[styles.bodyText, { color: c.ink }]}>진행 {stats.activeDays}일 · 실천 {stats.practiced}일 · 총 {stats.times}회</Text>
-      <HabitStreaks c={c} currentStreak={stats.currentStreak} bestStreak={stats.bestStreak} />
-      <ActionPressable accessibilityRole="button" onPress={() => setShowBadges(true)} style={s.badgeLink}>
-        <Text style={[styles.buttonText, { color: c.ink }]}>배지: {earnedHabitBadges(stats).length}개</Text>
-      </ActionPressable>
     </Panel>
     <Panel c={c}>
       <View style={s.titleRow}>
@@ -174,7 +173,7 @@ export function HabitCalendar({ c, isDark, habit, records, today, initialDate = 
               accessibilityState={{ selected: date === selected }} onPress={() => setSelected(date)}
               style={[s.day, { backgroundColor, borderColor: date === selected || date === today ? c.ink : 'transparent',
                 borderWidth: date === selected ? 2 : 1 }]}>
-              <Text style={{ color }}>{Number(date.slice(-2))}</Text>
+              <Text style={[s.dayNumber, { color }]}>{Number(date.slice(-2))}</Text>
               {count > 0 && !unavailable && <Text style={[s.count, { color }]}>{count}회</Text>}
             </ActionPressable>;
           })}
@@ -215,11 +214,13 @@ const s = StyleSheet.create({
   list: { flex: 1, minHeight: 0 },
   header: { gap: 16, paddingBottom: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  titleGroup: { flex: 1, minWidth: 0, columnGap: 6, rowGap: 4 },
-  badgeLink: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  titleGroup: { columnGap: 6, rowGap: 4 },
+  dateGroup: { columnGap: 12, rowGap: 2 },
+  badgeButton: { marginRight: 'auto' },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   week: { flexDirection: 'row', gap: 3 },
   dayName: { flex: 1, textAlign: 'center' },
-  day: { flex: 1, minWidth: 0, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-  count: { fontSize: 9, fontWeight: '800' },
+  day: { flex: 1, minWidth: 0, minHeight: CONTROL_HEIGHT.auxiliary, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  dayNumber: { fontSize: 15, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  count: { fontSize: 10, lineHeight: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

@@ -9,7 +9,7 @@ import type { ReminderScheduleFailure } from '../services/reminderSchedule';
 import { DismissibleDialog } from './DismissibleDialog';
 import { HabitRateChart, HabitRatePeriodPicker } from './HabitRateChart';
 import { HabitBadgeButton, HabitBadgeCollection } from './HabitMilestones';
-import { ColorPicker, HabitArchiveBadge, habitAccent } from './HabitVisuals';
+import { ColorPicker, habitAccent } from './HabitVisuals';
 import ReminderTimePicker from './ReminderTimePicker';
 import { Button, Panel, styles, type Palette } from './ui';
 
@@ -115,7 +115,6 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
   return <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
     <Panel c={c}>
       <View style={styles.row}>
-        {archived && <HabitArchiveBadge c={c} />}
         <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{habit.title}</Text>
         <HabitBadgeButton c={c} onPress={() => setShowBadges(true)} />
       </View>

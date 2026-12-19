@@ -3,7 +3,7 @@ import { Image, ScrollView, StyleSheet, Text, View, useWindowDimensions, type Im
 import { earnedHabitBadges, HABIT_BADGES, type BadgeStats, type HabitBadge, type HabitBadgeId } from '../domain/habitBadges';
 import { DismissibleDialog } from './DismissibleDialog';
 import { GoalConfetti } from './RecordConfetti';
-import { ActionPressable, Button, styles, type Palette } from './ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, styles, type Palette } from './ui';
 
 const ART: Record<HabitBadge['id'], { image: ImageSourcePropType; meaning: string }> = {
   'first-step': { image: require('../../assets/habit-badges/first-step.png'), meaning: '한 번의 실천이 남긴 첫 발자국이에요.' },
@@ -150,8 +150,8 @@ export function HabitStreaks({ c, currentStreak, bestStreak }: { c: Palette; cur
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', width: '100%' },
-  smallButton: { minHeight: 44, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
-  tile: { width: '25%', aspectRatio: 1, minHeight: 44, padding: 3, borderRadius: 12 },
+  smallButton: { minHeight: CONTROL_HEIGHT.auxiliary, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
+  tile: { width: '25%', aspectRatio: 1, minHeight: CONTROL_HEIGHT.auxiliary, padding: 3, borderRadius: 12 },
   tileImage: { width: '100%', height: '100%' },
   locked: { opacity: 0.7 },
   hero: { width: 138, height: 138 },

@@ -7,12 +7,12 @@ import { HabitBadgeButton, HabitBadgeCollection, HabitStreaks } from './HabitMil
 import { HabitSortControl } from './HabitSortControl';
 import { blend, habitAccent, HabitArchiveBadge } from './HabitVisuals';
 import { Icon } from './Icon';
-import { Button, Panel, styles, type Palette } from './ui';
+import { Button, Panel, SelectionGroup, styles, type Palette } from './ui';
 
 const HABIT_STATUS_OPTIONS = [
-  { value: 'all', label: '전체' },
-  { value: 'active', label: '진행 중' },
-  { value: 'archived', label: '보관 중' },
+  { value: 'all', label: '전체', accessibilityLabel: '전체 습관' },
+  { value: 'active', label: '진행 중', accessibilityLabel: '진행 중 습관' },
+  { value: 'archived', label: '보관 중', accessibilityLabel: '보관 중 습관' },
 ] as const;
 
 export type HabitStatusFilter = typeof HABIT_STATUS_OPTIONS[number]['value'];
@@ -54,13 +54,10 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>전체 기록</Text>
       <HabitBadgeButton c={c} allHabits onPress={() => setShowBadges(true)} />
     </View>
-    <View style={[s.stickyFilters, { backgroundColor: c.bg }]}>
+    <View style={[s.stickyFilters, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
-      <View style={s.statusFilters}>
-        {HABIT_STATUS_OPTIONS.map(({ value, label }) => <Button key={value} c={c} label={label}
-          accessibilityLabel={label + ' 습관'} pressed={statusFilter === value} tone="outline"
-          style={s.statusButton} onPress={() => onStatusFilter(value)} />)}
-      </View>
+      <SelectionGroup<HabitStatusFilter> c={c} accessibilityLabel="습관 상태" variant="pills"
+        options={HABIT_STATUS_OPTIONS} value={statusFilter} onChange={onStatusFilter} />
     </View>
     <Panel c={c}>
       <RateBar c={c} label="실천율" rate={practiceRate(total.practiced, total.days)} />
@@ -114,7 +111,8 @@ function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label:
   return <View accessible accessibilityLabel={`${label} ${value}`} style={s.rate}>
     <View style={styles.row}>
       <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{label}</Text>
-      <Text style={[styles.section, { color: !color && rate !== null ? c.accent : c.ink }]}>{value}</Text>
+      <Text style={[styles.section, s.rateNumber, !color && rate !== null && s.summaryNumber,
+        { color: !color && rate !== null ? c.accent : c.ink }]}>{value}</Text>
     </View>
     <View aria-hidden style={[s.track, { backgroundColor: c.line }]}>
       {rate !== null && <View style={[s.fill, { backgroundColor: color ?? c.accent, width: `${rate}%` }]} />}
@@ -123,13 +121,13 @@ function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label:
 }
 
 const s = StyleSheet.create({
-  stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4, gap: 6 },
-  statusFilters: { flexDirection: 'row', gap: 6 },
-  statusButton: { flex: 1, minWidth: 0, minHeight: 36, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 10 },
+  stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4, gap: 5, borderBottomWidth: 1 },
   sortedSection: { gap: 2 },
   cards: { gap: 16 },
   habitButton: { flex: 1 },
   rate: { gap: 5 },
+  rateNumber: { fontVariant: ['tabular-nums'] },
+  summaryNumber: { fontSize: 26, lineHeight: 34, fontWeight: '800' },
   track: { height: 9, borderRadius: 5, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 5 },
 });

@@ -8,7 +8,7 @@ import type { ReminderPermission } from '../services/reminderPermission';
 import { ColorPicker, graphZeroDayColor, habitAccent, practiceShade } from './HabitVisuals';
 import { Icon } from './Icon';
 import ReminderTimePicker from './ReminderTimePicker';
-import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, Panel, styles, type Palette } from './ui';
 
 type NewHabit = Pick<TransferHabit, 'title' | 'category' | 'color' | 'reminders'>;
 
@@ -237,7 +237,7 @@ const s = StyleSheet.create({
   introBody: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 28 },
   intro: { gap: 12, alignItems: 'center' },
   introTitle: { textAlign: 'center', fontSize: 36, lineHeight: 44 },
-  introDescription: { textAlign: 'center', maxWidth: 250 },
+  introDescription: { textAlign: 'center', maxWidth: 300 },
   introGraph: { width: '100%', maxWidth: 342, gap: 14, marginTop: 8 },
   graph: { width: '100%', flexDirection: 'row', gap: 4 },
   graphColumn: { flex: 1, gap: 4 },
@@ -248,12 +248,12 @@ const s = StyleSheet.create({
   examples: { borderTopWidth: 1, gap: 4, marginTop: 2, paddingTop: 8 },
   exampleGroup: { gap: 6, paddingBottom: 8 },
   groupLabel: { fontWeight: '700' },
-  exampleButton: { minHeight: 44, minWidth: 44, borderRadius: 12, maxWidth: '100%' },
-  more: { minHeight: 44, marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5, gap: 4 },
+  exampleButton: { minHeight: CONTROL_HEIGHT.auxiliary, minWidth: CONTROL_HEIGHT.auxiliary, borderRadius: 12, maxWidth: '100%' },
+  more: { minHeight: CONTROL_HEIGHT.auxiliary, marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5, gap: 4 },
   previewTitle: { gap: 4 },
   swatch: { width: 10, height: 10, borderRadius: 5 },
   options: { padding: 0, gap: 0 },
-  option: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8, paddingHorizontal: 15, paddingVertical: 6, borderRadius: 20 },
+  option: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL_HEIGHT.action, gap: 8, paddingHorizontal: 15, paddingVertical: 6, borderRadius: 20 },
   optionLabel: { flex: 1, fontWeight: '700' },
   optionContent: { gap: 8, paddingHorizontal: 15, paddingBottom: 14 },
   footer: { paddingHorizontal: 18, paddingVertical: 10, borderTopWidth: 1, gap: 7 },

@@ -1,6 +1,6 @@
 export const ONBOARDING_INTRO = {
   title: '작은 습관부터,\n오늘 한 번',
-  description: '실천할 때마다 ‘해냈어요’를 누르면 오늘의 칸이 채워져요.',
+  description: '실천할 때마다 ‘해냈어요’를 누르면\n오늘의 칸이 채워져요.',
 };
 
 export const FIRST_PRACTICE_HINT = '첫 실천을 마치면 여기서 기록해요.';

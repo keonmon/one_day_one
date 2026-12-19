@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Easing, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Easing, FlatList, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent,
 } from 'react-native';
 import { DismissibleDialog } from './DismissibleDialog';
 import type { Habit } from '../domain/challenge';
@@ -12,7 +12,7 @@ import { Icon } from './Icon';
 import PracticeDateTimePicker from './PracticeDateTimePicker';
 import { ActionPressable, Button, styles, type Palette } from './ui';
 
-export const PRACTICE_ROW_MIN_HEIGHT = 52;
+export const PRACTICE_ROW_MIN_HEIGHT = 60;
 export const PRACTICE_ROW_GAP = 7;
 export const PRACTICE_EXIT_MS = 420;
 export const PRACTICE_EXIT_DELAY_MS = 100;
@@ -88,12 +88,14 @@ export function HabitPracticeRow({ c, accent, entry, ordinal, today, title, anim
           <Text style={[styles.caption, { color: secondaryInk }]}>{date}</Text>
         </View>
         <View style={s.memo}>
-          {!!title && <Text numberOfLines={1} style={[styles.caption, { color: secondaryInk }]}>{title}</Text>}
-          <Text numberOfLines={1} style={[styles.bodyText, { color: entry.note ? c.ink : secondaryInk, fontWeight: entry.note ? '600' : '400' }]}>
+          <View style={s.memoMeta}>
+            {!!title && <Text numberOfLines={1} style={[styles.caption, s.memoTitle, { color: secondaryInk }]}>{title}</Text>}
+            <Text style={[styles.caption, { color: secondaryInk, flexShrink: 0 }]}>{ordinal}번째</Text>
+          </View>
+          <Text numberOfLines={2} style={[styles.bodyText, { color: entry.note ? c.ink : secondaryInk, fontWeight: entry.note ? '600' : '400' }]}>
             {entry.note || '한 줄 메모 남기기'}
           </Text>
         </View>
-        <Text style={[styles.caption, { color: secondaryInk }]}>{ordinal}번째</Text>
         <Icon name="edit" color={secondaryInk} size={16} />
       </ActionPressable>
     </Animated.View>
@@ -112,9 +114,9 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, exits, entry
     ListHeaderComponent={<View style={s.timelineHeader}>
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>실천 타임라인</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
-        <Button c={c} label="모든 습관" pressed={filter === undefined} tone="outline"
+        <Button c={c} label="모든 습관" compact pressed={filter === undefined} tone="outline"
           onPress={() => setFilter(undefined)} />
-        {habits.map(habit => <Button key={habit.id} c={c} label={habit.title}
+        {habits.map(habit => <Button key={habit.id} c={c} label={habit.title} compact
           pressed={filter === habit.id} tone="outline" onPress={() => setFilter(habit.id)} />)}
       </ScrollView>
     </View>}
@@ -161,6 +163,9 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
   const [time, setTime] = useState(originalTime);
   const [note, setNote] = useState(entry.note);
   const noteInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const initialFocusRequested = useRef(false);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dialogHeight = useRef({ expanded: 0, current: 0 });
   const [picker, setPicker] = useState<'date' | 'time'>();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -169,7 +174,71 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
   const remaining = Math.max(0, FREE_DATE_CHANGES - dateChangesUsed);
   const field = [styles.input, { color: c.ink, borderColor: c.line, backgroundColor: c.bg }];
 
+  const clearPendingFocus = useCallback(() => {
+    clearTimeout(focusTimer.current);
+    focusTimer.current = undefined;
+  }, []);
+
+  function cancelInitialFocus() {
+    initialFocusRequested.current = true;
+    clearPendingFocus();
+  }
+
+  useEffect(() => {
+    const subscription = Platform.OS === 'android'
+      ? Keyboard.addListener('keyboardDidShow', clearPendingFocus)
+      : undefined;
+    return () => {
+      subscription?.remove();
+      clearPendingFocus();
+    };
+  }, [clearPendingFocus]);
+
+  function keyboardVisible() {
+    const { expanded, current } = dialogHeight.current;
+    return Keyboard.isVisible() || (current > 0 && expanded - current > 80);
+  }
+
+  function onDialogLayout(event: LayoutChangeEvent) {
+    const height = event.nativeEvent.layout.height;
+    dialogHeight.current = { expanded: Math.max(dialogHeight.current.expanded, height), current: height };
+    if (keyboardVisible()) clearPendingFocus();
+  }
+
+  function requestMemoFocus() {
+    if (initialFocusRequested.current) return;
+    initialFocusRequested.current = true;
+
+    if (Platform.OS === 'web') {
+      noteInput.current?.focus();
+      return;
+    }
+
+    function focusInput(retry: boolean) {
+      const input = noteInput.current;
+      if (!input || (input.isFocused() && keyboardVisible())) return;
+
+      const request = () => {
+        noteInput.current?.focus();
+        if (retry) focusTimer.current = setTimeout(() => focusInput(false), 450);
+      };
+
+      if (input.isFocused()) {
+        // React Native ignores focus() on an already-focused input.
+        input.blur();
+        focusTimer.current = setTimeout(request, 60);
+      } else {
+        request();
+      }
+    }
+
+    // Android's dialog onShow can occur before its window is ready to display the IME.
+    if (Platform.OS === 'android') focusTimer.current = setTimeout(() => focusInput(true), 250);
+    else focusInput(false);
+  }
+
   async function submit(action: () => Promise<void>, fallback: string) {
+    cancelInitialFocus();
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
@@ -180,14 +249,19 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
   }
 
   function openPicker(mode: 'date' | 'time') {
+    cancelInitialFocus();
     Keyboard.dismiss();
     setError('');
     setPicker(mode);
   }
 
-  const close = () => { if (!locked.current) onClose(); };
+  const close = () => {
+    cancelInitialFocus();
+    if (!locked.current) onClose();
+  };
 
-  return <DismissibleDialog c={c} busy={busy} onClose={close} onShow={() => noteInput.current?.focus()} onRequestClose={() => {
+  return <DismissibleDialog c={c} busy={busy} onClose={close} onShow={requestMemoFocus}
+    onLayout={Platform.OS === 'android' ? onDialogLayout : undefined} onRequestClose={() => {
     if (locked.current) return;
     if (picker) setPicker(undefined);
     else if (confirmDelete) setConfirmDelete(false);
@@ -198,7 +272,9 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
       <Button c={c} label="" icon="close" accessibilityLabel="메모 편집 닫기" onPress={close} disabled={busy} />
     </View>
     <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
-    <TextInput ref={noteInput} accessibilityLabel="한 줄 메모" editable={!busy} value={note} onChangeText={setNote}
+    <TextInput ref={noteInput} accessibilityLabel="한 줄 메모" editable={!busy} value={note}
+      autoFocus={Platform.OS === 'web'} showSoftInputOnFocus
+      onPressIn={cancelInitialFocus} onChangeText={value => { cancelInitialFocus(); setNote(value); }}
       maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
     <View style={styles.row}>
       <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 시간 · {time}</Text>
@@ -232,6 +308,7 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
       </View>
     </> : <View style={styles.wrap}>
       <Button c={c} label="삭제" tone="danger" disabled={busy || Boolean(picker)} onPress={() => {
+        cancelInitialFocus();
         Keyboard.dismiss();
         setError('');
         setConfirmDelete(true);
@@ -243,12 +320,14 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
 }
 
 const s = StyleSheet.create({
-  entry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 23, paddingRight: 12, paddingVertical: 8, minHeight: PRACTICE_ROW_MIN_HEIGHT, borderRadius: 12,
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 19, paddingRight: 12, paddingVertical: 8, minHeight: PRACTICE_ROW_MIN_HEIGHT, borderRadius: 12,
     borderWidth: 1, overflow: 'hidden' },
   entryMarker: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
   when: { minWidth: 72 },
-  time: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  time: { fontSize: 15, lineHeight: 21, fontWeight: '700', fontVariant: ['tabular-nums'] },
   memo: { flex: 1, minWidth: 0 },
+  memoMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  memoTitle: { flex: 1, minWidth: 0 },
   transition: { overflow: 'hidden' },
   rowContent: { paddingBottom: PRACTICE_ROW_GAP },
   measure: { position: 'absolute', left: 0, right: 0, top: 0 },

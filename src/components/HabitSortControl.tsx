@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { HABIT_SORT_OPTIONS, nextHabitSort, type HabitList, type HabitSort } from '../domain/habitSort';
-import { styles, type Palette } from './ui';
+import { CONTROL_HEIGHT, styles, type Palette } from './ui';
 
 function spokenSortLabel(sort: HabitSort) {
   const { label, direction } = HABIT_SORT_OPTIONS[sort];
@@ -36,7 +36,7 @@ export function HabitSortControl({ c, list, value, onChange }: {
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`습관 정렬, ${spokenSortLabel(value)}`}
       accessibilityHint={`다음 정렬은 ${spokenSortLabel(next)}이에요.`} accessibilityState={{ disabled: busy }}
-      disabled={busy} style={s.trigger} hitSlop={{ top: 6, bottom: 6 }} onPress={() => void advance()}>
+      disabled={busy} style={s.trigger} onPress={() => void advance()}>
       {({ pressed }) => <Text style={[styles.caption, s.triggerLabel, { color: c.accent, opacity: pressed ? 0.65 : 1 }]}>
         {`정렬 · ${arrow}${label}`}
       </Text>}
@@ -46,6 +46,6 @@ export function HabitSortControl({ c, list, value, onChange }: {
 }
 
 const s = StyleSheet.create({
-  trigger: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 32 },
+  trigger: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: CONTROL_HEIGHT.auxiliary },
   triggerLabel: { fontWeight: '700' },
 });

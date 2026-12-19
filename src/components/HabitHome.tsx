@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { HabitStreaks } from './HabitMilestones';
 import { HabitOrderEditor } from './HabitOrderEditor';
 import { HabitSortControl } from './HabitSortControl';
-import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, Panel, styles, type Palette } from './ui';
 
 const EMPTY_RECORDS: DayRecord[] = [];
 
@@ -89,7 +89,7 @@ export function HabitHome({ c, isDark, habits, records, today, remainingIds, rem
             </View>
             <Text style={[s.legendLabel, { color: c.muted }]}>0회 → 4회+</Text>
           </View>
-          {!archived && <Button c={c} label={`오늘 남은 실천 ${remainingIds.size}개`} icon={remainingOnly ? 'check' : undefined}
+          {!archived && <Button c={c} label={`오늘 남은 실천 ${remainingIds.size}개`} compact icon={remainingOnly ? 'check' : undefined}
             pressed={remainingOnly} tone="outline" onPress={onToggleRemaining} />}
         </View>
         {habits.length > 0 && <View style={s.sortActions}>
@@ -144,15 +144,15 @@ const s = StyleSheet.create({
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sortActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 8 },
   primaryNote: { alignSelf: 'center', flexShrink: 1 },
-  editOrder: { minHeight: 32, justifyContent: 'center' },
+  editOrder: { minHeight: CONTROL_HEIGHT.auxiliary, justifyContent: 'center' },
   legend: { alignItems: 'stretch', gap: 3 },
-  legendLabel: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  legendLabel: { fontSize: 12, lineHeight: 17, textAlign: 'center' },
   swatches: { flexDirection: 'row', gap: 3 },
   legendCell: { flex: 1, height: 11, borderRadius: 3 },
-  card: { paddingTop: 7, paddingBottom: 8, gap: 5 },
-  cardSpacing: { marginTop: 12 },
+  card: { paddingTop: 10, paddingBottom: 10, gap: 8 },
+  cardSpacing: { marginTop: 14 },
   cardFacts: { ...styles.wrap, columnGap: 14, rowGap: 2 },
-  cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 45, paddingHorizontal: 2 },
+  cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: CONTROL_HEIGHT.auxiliary, paddingHorizontal: 2 },
   cardTitle: { flex: 1, minWidth: 0 },
   colorMark: { width: 5, height: 23, borderRadius: 3, flexShrink: 0 },
 });

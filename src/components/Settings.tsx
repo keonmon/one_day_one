@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import type { ReminderPermission } from '../services/reminderPermission';
 import type { Habit } from '../domain/challenge';
 import { ChallengeTransfer } from './ChallengeTransfer';
-import { Button, Panel, styles, type Palette } from './ui';
+import { Button, Panel, SelectionGroup, styles, type Palette } from './ui';
 
 const THEME_OPTIONS = [
-  { label: '기기 설정 따르기', value: undefined },
+  { label: '기기 설정', value: undefined, accessibilityLabel: '기기 설정 따르기' },
   { label: '라이트', value: false },
   { label: '다크', value: true },
 ] as const;
@@ -39,14 +39,8 @@ export function Settings({ c, themePreference, onTheme, permission, onPermission
       <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>설정</Text>
       <Panel c={c}>
         <Text style={[styles.section, { color: c.ink }]}>화면 모드</Text>
-        <View style={styles.wrap}>
-          {THEME_OPTIONS.map(({ label, value }) => {
-            const selected = value === themePreference;
-            return <Button key={label} c={c} label={label} pressed={selected}
-              icon={selected ? 'check' : undefined} tone="outline"
-              onPress={() => { if (!selected) onTheme(value); }} />;
-          })}
-        </View>
+        <SelectionGroup<boolean | undefined> c={c} accessibilityLabel="화면 모드"
+          options={THEME_OPTIONS} value={themePreference} onChange={onTheme} />
       </Panel>
       <ChallengeTransfer c={c} items={challenges} onImported={onImported} />
       <Panel c={c}>

@@ -5,7 +5,7 @@ import { getLastChallengeExport, getLastChallengeImport, importChallenge, listCh
 import { localDateKey, type Habit } from '../domain/challenge';
 import { habitTitleIssue, readTransfer, TRANSFER_FOLDER, transferTitleKey, validTransferTitle, writeTransfer, type TransferHabit } from '../domain/challengeTransfer';
 import { openGoogleDrive, pickChallengeFile, saveChallengeFile, type TransferLocation } from '../services/challengeTransferFiles';
-import { ActionPressable, Button, Panel, styles, type Palette } from './ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, Panel, styles, type Palette } from './ui';
 
 type Mode = 'export' | 'import';
 type ImportRow = { challenge: TransferHabit; selected: boolean; title: string };
@@ -292,9 +292,9 @@ const s = StyleSheet.create({
   transferActions: { flexDirection: 'row', gap: 8 },
   transferAction: { flex: 1, minWidth: 0, gap: 6 },
   history: { textAlign: 'center' },
-  selectAll: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  selectAll: { minHeight: CONTROL_HEIGHT.auxiliary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   checkboxRow: {
-    minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1,
+    minHeight: CONTROL_HEIGHT.action, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1,
     flexDirection: 'row', alignItems: 'center', gap: 12,
   },
   checkbox: { width: 22, height: 22, borderWidth: 1.5, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },

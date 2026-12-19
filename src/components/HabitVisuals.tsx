@@ -93,7 +93,7 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
   const [width, setWidth] = useState(0);
   const [scrollOffset, setScrollOffset] = useState(0);
   const { fontScale } = useWindowDimensions();
-  const monthLabelWidth = Math.ceil(32 * Math.max(fontScale, 1));
+  const monthLabelWidth = Math.ceil(36 * Math.max(fontScale, 1));
   const headerHeight = Math.ceil(20 * Math.max(fontScale, 1));
   const latestWeek = addDays(today, -mondayIndex(today));
   const startWeek = addDays(habit.startDate, -mondayIndex(habit.startDate));
@@ -183,11 +183,11 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center' },
   graph: { flexDirection: 'row', gap: 6, minWidth: 0 },
   dayLabels: { width: 30 },
-  yearLabel: { fontSize: 10, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  axis: { height: CELL, lineHeight: CELL, fontSize: 9, textAlign: 'center' },
+  yearLabel: { fontSize: 11, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  axis: { height: CELL, lineHeight: CELL, fontSize: 10, textAlign: 'center' },
   graphScroll: { flex: 1, minWidth: 0 },
   graphScrollBody: { paddingBottom: 7 },
-  monthLabel: { position: 'absolute', top: 0, fontSize: 10, fontWeight: '600' },
+  monthLabel: { position: 'absolute', top: 0, fontSize: 11, fontWeight: '600' },
   columns: { flexDirection: 'row' },
   column: { width: COLUMN },
   week: { gap: GAP },

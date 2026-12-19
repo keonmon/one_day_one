@@ -17,6 +17,7 @@ export const dark: typeof light = {
   primaryStar: '#ffd46a', onAccentStar: '#684100',
 };
 export type Palette = typeof light;
+export const CONTROL_HEIGHT = { selection: 40, auxiliary: 44, action: 48 } as const;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -43,9 +44,9 @@ export function ActionPressable({ style, onPressIn, onPressOut, disabled, childr
   );
 }
 
-export function Button({ c, label, onPress, tone = 'quiet', disabled, style, accessibilityLabel, icon, iconSize, leading, onLongPress, selected, pressed }: {
+export function Button({ c, label, onPress, tone = 'quiet', compact = false, disabled, style, accessibilityLabel, icon, iconSize, leading, onLongPress, selected, pressed }: {
   c: Palette; label: string; onPress: () => void; tone?: 'primary' | 'quiet' | 'outline' | 'danger';
-  disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
+  compact?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
   icon?: IconName; iconSize?: number; leading?: React.ReactNode; onLongPress?: () => void; selected?: boolean; pressed?: boolean;
 }) {
   const isSelected = pressed ?? selected;
@@ -60,6 +61,7 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
       aria-selected={selected} disabled={disabled} onPress={onPress} onLongPress={onLongPress}
       style={[
         styles.button,
+        compact && styles.compactButton,
         !label && icon ? styles.iconButton : null,
         label && trailing ? styles.trailingButton : null,
         showSelection ? { backgroundColor: c.accentSoft, borderWidth: 1, borderColor: c.accent }
@@ -76,6 +78,29 @@ export function Button({ c, label, onPress, tone = 'quiet', disabled, style, acc
       {trailing && <Icon name="chevron-right" color={color} size={iconSize} />}
     </ActionPressable>
   );
+}
+
+export function SelectionGroup<T>({ c, accessibilityLabel, options, value, onChange, variant = 'segmented' }: {
+  c: Palette; accessibilityLabel: string;
+  options: readonly { value: T; label: string; accessibilityLabel?: string }[];
+  value: T; onChange: (value: T) => void; variant?: 'segmented' | 'pills';
+}) {
+  const segmented = variant === 'segmented';
+  return <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel}
+    style={[styles.selectionGroup, segmented ? [styles.segmentedGroup, { backgroundColor: c.soft }] : styles.pillGroup]}>
+    {options.map(option => {
+      const selected = value === option.value;
+      const color = selected ? (segmented ? c.onAccent : c.accent) : c.muted;
+      const backgroundColor = segmented ? (selected ? c.accent : 'transparent') : (selected ? c.accentSoft : c.surface);
+      const borderColor = segmented ? 'transparent' : (selected ? c.accent : c.line);
+      return <ActionPressable key={option.label} accessibilityRole="radio" accessibilityLabel={option.accessibilityLabel ?? option.label}
+        accessibilityState={{ checked: selected }} aria-checked={selected}
+        onPress={() => { if (!selected) onChange(option.value); }}
+        style={[styles.selectionButton, segmented ? styles.segmentedSelection : styles.pillSelection, { backgroundColor, borderColor }]}>
+        <Text style={[styles.buttonText, { color }]}>{option.label}</Text>
+      </ActionPressable>;
+    })}
+  </View>;
 }
 
 export function Panel({ c, children, style }: React.PropsWithChildren<{ c: Palette; style?: StyleProp<ViewStyle> }>) {
@@ -130,21 +155,29 @@ export const styles = StyleSheet.create({
   body: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24, gap: 16 },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
   panel: { borderWidth: 1, borderRadius: 22, padding: 15, gap: 10 },
-  button: { minHeight: 48, minWidth: 48, borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
+  button: { minHeight: CONTROL_HEIGHT.action, minWidth: CONTROL_HEIGHT.action, borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
+  compactButton: { minHeight: CONTROL_HEIGHT.selection, minWidth: CONTROL_HEIGHT.selection, borderRadius: 12, paddingVertical: 6 },
   trailingButton: { justifyContent: 'space-between', gap: 8 },
-  iconButton: { width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0 },
+  iconButton: { width: CONTROL_HEIGHT.action, height: CONTROL_HEIGHT.action, paddingHorizontal: 0, paddingVertical: 0 },
   pressGlow: { ...StyleSheet.absoluteFill, backgroundColor: '#FFFFFF', zIndex: 1 },
-  buttonText: { fontSize: 13, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  buttonText: { fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   buttonLeading: { flex: 1, minWidth: 0, gap: 6 },
   buttonLeadingText: { textAlign: 'left', flexShrink: 1 },
-  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.9 },
-  section: { fontSize: 16, fontWeight: '800' },
-  bodyText: { fontSize: 14, lineHeight: 21 },
-  caption: { fontSize: 12, lineHeight: 17 },
-  input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  selectionGroup: { flexDirection: 'row', alignItems: 'stretch' },
+  segmentedGroup: { gap: 2, borderRadius: 12 },
+  pillGroup: { gap: 5 },
+  selectionButton: { flex: 1, minWidth: 0, minHeight: CONTROL_HEIGHT.selection,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, paddingVertical: 6, borderWidth: 1 },
+  segmentedSelection: { borderRadius: 12 },
+  pillSelection: { borderRadius: 999 },
+  title: { fontSize: 26, lineHeight: 34, fontWeight: '800', letterSpacing: -0.6 },
+  section: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  bodyText: { fontSize: 15, lineHeight: 23 },
+  caption: { fontSize: 13, lineHeight: 19 },
+  input: { minHeight: CONTROL_HEIGHT.action, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, lineHeight: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  themeButton: { minWidth: 54, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+  themeButton: { minWidth: 54, minHeight: CONTROL_HEIGHT.action, justifyContent: 'center', alignItems: 'center' },
   themeTrack: { width: 52, height: 30, borderRadius: 15, borderWidth: 1, justifyContent: 'center' },
   themeHints: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, alignItems: 'center' },
   themeThumb: { position: 'absolute', top: 2, left: 2, width: 24, height: 24, borderRadius: 12,

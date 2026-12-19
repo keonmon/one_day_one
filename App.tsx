@@ -28,7 +28,7 @@ import { useWebInert } from './src/hooks/useWebInert';
 import { RecordFeedback, type SavedRecordFeedback } from './src/components/RecordFeedback';
 import { Settings } from './src/components/Settings';
 import { SplashOverlay } from './src/components/SplashOverlay';
-import { ActionPressable, Button, Panel, styles, ThemeToggle } from './src/components/ui';
+import { ActionPressable, Button, CONTROL_HEIGHT, Panel, styles, ThemeToggle } from './src/components/ui';
 import { useReducedMotion } from './src/components/useReducedMotion';
 import { useThemeTransition } from './src/components/useThemeTransition';
 
@@ -342,7 +342,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { flex: 1, minHeight: 0 },
   brand: { fontSize: 14, fontWeight: '800', letterSpacing: 1.7 },
-  brandAction: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  brandAction: { flex: 1, minHeight: CONTROL_HEIGHT.action, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, justifyContent: 'center', padding: 18, gap: 14 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   menuBackdrop: { flex: 1, padding: 16, alignItems: 'center', justifyContent: 'center' },
