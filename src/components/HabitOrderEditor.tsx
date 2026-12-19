@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type ViewStyle } from 'react-native';
+import { Animated, PanResponder, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import type { Habit } from '../domain/challenge';
 import { habitAccent } from './HabitVisuals';
 import { Icon } from './Icon';
 import { styles, type Palette } from './ui';
 import { useReducedMotion } from './useReducedMotion';
 
-const STEP = 68;
+const MIN_ROW_HEIGHT = 68;
 const NATIVE = Platform.OS !== 'web';
 const WEB_HANDLE: ViewStyle & { touchAction: 'none'; userSelect: 'none' } = { touchAction: 'none', userSelect: 'none' };
 const SPRING = { stiffness: 340, damping: 30, mass: 0.7, overshootClamping: true, useNativeDriver: NATIVE, isInteraction: false };
@@ -14,31 +14,40 @@ const SPRING = { stiffness: 340, damping: 30, mass: 0.7, overshootClamping: true
 type Placement = { id: number; from: number; to: number; order: number[] };
 type Drag = Placement & { origin: number; point: number; offset: number; dragging: boolean };
 
-function MovingSlot({ index, reduced, children, hidden }: {
-  index: number; reduced: boolean; children: ReactNode; hidden?: boolean;
+function MovingSlot({ index, rowHeight, reduced, children, hidden }: {
+  index: number; rowHeight: number; reduced: boolean; children: ReactNode; hidden?: boolean;
 }) {
-  const y = useRef(new Animated.Value(index * STEP)).current;
+  const y = useRef(new Animated.Value(index * rowHeight)).current;
   const previous = useRef(index);
   useLayoutEffect(() => {
-    if (reduced) { y.setValue(index * STEP); previous.current = index; return; }
+    if (reduced) { y.setValue(index * rowHeight); previous.current = index; return; }
     if (previous.current === index) return;
     previous.current = index;
-    const animation = Animated.spring(y, { ...SPRING, toValue: index * STEP });
+    const animation = Animated.spring(y, { ...SPRING, toValue: index * rowHeight });
     animation.start();
     return () => animation.stop();
-  }, [index, reduced, y]);
+  }, [index, rowHeight, reduced, y]);
 
   return <Animated.View accessibilityElementsHidden={hidden} aria-hidden={hidden}
     importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-    style={[s.slot, { opacity: hidden ? 0 : 1, transform: [{ translateY: y }] }]}>
+    style={[s.slot, { height: rowHeight, opacity: hidden ? 0 : 1, transform: [{ translateY: y }] }]}>
     {children}
   </Animated.View>;
 }
 
-export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }: {
+type HabitOrderEditorProps = {
   c: Palette; isDark: boolean; habits: Habit[]; primaryId: number | null; busy: boolean;
   onMove: (id: number, step: number) => Promise<void>;
-}) {
+};
+
+export function HabitOrderEditor(props: HabitOrderEditorProps) {
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = Math.max(MIN_ROW_HEIGHT, Math.ceil(styles.bodyText.lineHeight * Math.max(fontScale, 1)) + 20);
+  // Recreate drag geometry together when the device's font scale changes.
+  return <HabitOrderEditorList key={rowHeight} {...props} rowHeight={rowHeight} />;
+}
+
+function HabitOrderEditorList({ c, isDark, habits, primaryId, busy, onMove, rowHeight }: HabitOrderEditorProps & { rowHeight: number }) {
   const [preview, setPreview] = useState<Placement>();
   const drag = useRef<Drag | undefined>(undefined);
   const settling = useRef(false);
@@ -72,10 +81,10 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
   function place(current: Drag) {
     const { offset } = geometry.current;
     const distance = current.point - current.origin + offset - current.offset;
-    position.setValue(current.from * STEP + distance - offset);
+    position.setValue(current.from * rowHeight + distance - offset);
 
     // A small dead zone around the midpoint keeps nearby rows from oscillating.
-    const difference = current.from + distance / STEP - current.to;
+    const difference = current.from + distance / rowHeight - current.to;
     const step = Math.sign(difference) * Math.floor(Math.abs(difference) + 0.42);
     const first = current.order[0] === latest.current.primaryId ? 1 : 0;
     const target = Math.max(first, Math.min(current.order.length - 1, current.to + step));
@@ -96,7 +105,7 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
       const edge = Math.min(56, height / 4);
       const speed = cursor < edge ? -14 * Math.min(1, (edge - cursor) / edge)
         : cursor > height - edge ? 14 * Math.min(1, (cursor - height + edge) / edge) : 0;
-      const next = Math.max(0, Math.min(Math.max(0, current.order.length * STEP - height), offset + speed));
+      const next = Math.max(0, Math.min(Math.max(0, current.order.length * rowHeight - height), offset + speed));
       if (next === offset) return;
       geometry.current.offset = next;
       scroll.current?.scrollTo({ y: next, animated: false });
@@ -115,7 +124,7 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
     current.to = target;
     show(current);
 
-    const y = target * STEP - geometry.current.offset;
+    const y = target * rowHeight - geometry.current.offset;
     let motion = Promise.resolve();
     if (latest.current.reduced) { position.setValue(y); lift.setValue(0); }
     else motion = new Promise<void>(resolve => {
@@ -188,15 +197,15 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
       onScroll={event => {
         if (!drag.current?.dragging) geometry.current.offset = event.nativeEvent.contentOffset.y;
       }}>
-      <View style={{ height: habits.length * STEP }}>
+      <View style={{ height: habits.length * rowHeight }}>
         {preview && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <MovingSlot index={preview.to} reduced={reduced}>
+          <MovingSlot index={preview.to} rowHeight={rowHeight} reduced={reduced}>
             <View style={[s.placeholder, { borderColor: c.accent, backgroundColor: c.soft }]} />
           </MovingSlot>
         </View>}
         {habits.map((habit, index) => {
           const pinned = habit.id === primaryId;
-          return <MovingSlot key={habit.id} index={rank.get(habit.id) ?? index} reduced={reduced} hidden={habit.id === preview?.id}>
+          return <MovingSlot key={habit.id} index={rank.get(habit.id) ?? index} rowHeight={rowHeight} reduced={reduced} hidden={habit.id === preview?.id}>
             {row(habit)}
             {!pinned && <View {...handleFor(habit.id)} accessible
               accessibilityLabel={habit.title + ' 순서 이동'} accessibilityRole="adjustable"
@@ -214,7 +223,7 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
       </View>
     </ScrollView>
     {floating && <Animated.View aria-hidden pointerEvents="none" style={[s.slot, s.floating, {
-      transform: [{ translateY: position }, { scale }],
+      height: rowHeight, transform: [{ translateY: position }, { scale }],
     }]}>
       {row(floating, true)}
     </Animated.View>}
@@ -223,7 +232,7 @@ export function HabitOrderEditor({ c, isDark, habits, primaryId, busy, onMove }:
 
 const s = StyleSheet.create({
   viewport: { flex: 1, minHeight: 0, overflow: 'hidden' },
-  slot: { position: 'absolute', top: 0, left: 4, right: 4, height: STEP, paddingBottom: 8 },
+  slot: { position: 'absolute', top: 0, left: 4, right: 4, paddingBottom: 8 },
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: 1, paddingLeft: 10, paddingRight: 3 },
   raised: { elevation: 6, boxShadow: '0 5px 15px rgba(0, 0, 0, 0.22)' },
   dot: { width: 8, height: 8, borderRadius: 4 },

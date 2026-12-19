@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { dayNumber, type RatePeriod } from '../domain/challenge';
 import { Icon } from './Icon';
 import { ActionPressable, Button, CONTROL_HEIGHT, SelectionGroup, styles, type Palette } from './ui';
@@ -20,11 +20,15 @@ export function HabitRatePeriodPicker({ c, period, onPeriod }: { c: Palette; per
 
 export function HabitRateChart({ c, label, dates, series }: { c: Palette; label: string; dates: string[]; series: Series[] }) {
   const [width, setWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const chartScale = Math.max(fontScale, 1);
+  const axisWidth = Math.ceil(38 * chartScale);
+  const axisLineHeight = Math.ceil(14 * chartScale);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<number>>(() => new Set());
   const first = dates[0];
   const last = dates.at(-1);
   const compare = series.length > 1;
-  const height = compare ? 154 : 96;
+  const height = Math.ceil((compare ? 154 : 96) * chartScale);
   const available = series.filter(item => item.points.at(-1)?.rate != null);
   if (!first || !last || !available.length) {
     return <Text style={[styles.caption, { color: c.muted }]}>선택한 기간에 집계할 실천율이 없어요.</Text>;
@@ -40,22 +44,24 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
 
   const span = dayNumber(first, last) - 1;
   const middle = dates[Math.floor(dates.length / 2)];
-  const ticks = span === 0 ? [first] : span < 7 ? [first, last] : [first, middle, last];
+  const allTicks = span === 0 ? [first] : span < 7 ? [first, last] : [first, middle, last];
   const crossesYear = first.slice(0, 4) !== last.slice(0, 4);
   const dateLabel = (date: string) => {
     if (span >= 365) return date.slice(0, 7).replace('-', '/');
     return (crossesYear ? date.slice(2) : date.slice(5)).replace(/-/g, '/');
   };
+  const tickSpace = Math.max(...allTicks.map(date => dateLabel(date).length)) * 8 * chartScale + 6;
+  const ticks = width > 0 && allTicks.length > 2 && tickSpace * allTicks.length > width ? [first, last] : allTicks;
   const chartSummary = visible.length === 1
     ? `${visible[0].label}, 마지막 실천율 ${visible[0].points.at(-1)?.rate}%`
     : `습관 ${visible.length}개의 실천율`;
 
   return <View style={s.section}>
-    <View accessible accessibilityLabel={`${label}, ${first}부터 ${last}까지, ${chartSummary}`} style={s.chart}>
+    <View accessible accessibilityLabel={`${label}, ${first}부터 ${last}까지, ${chartSummary}`} style={[s.chart, { paddingTop: Math.ceil(9 * chartScale), gap: Math.ceil(8 * chartScale) }]}>
       <View aria-hidden style={[s.axes, { height }]}>
-        <View style={s.yLabels}>
+        <View style={{ width: axisWidth }}>
           {LEVELS.map(level => <Text key={level} style={[s.axisText, {
-            color: c.muted, top: (100 - level) * height / 100 - 7,
+            color: c.muted, top: (100 - level) * height / 100 - axisLineHeight / 2,
           }]}>{level}%</Text>)}
         </View>
         <View style={s.plot} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
@@ -64,8 +70,10 @@ export function HabitRateChart({ c, label, dates, series }: { c: Palette; label:
           {width > 0 && visible.map(item => <SeriesLine key={item.id} item={item} first={first} span={span} width={width} height={height} />)}
         </View>
       </View>
-      <View aria-hidden style={[s.xLabels, ticks.length === 1 && s.singleDate]}>
-        {ticks.map(date => <Text key={date} style={[styles.caption, { color: c.muted }]}>{dateLabel(date)}</Text>)}
+      <View aria-hidden style={[s.xLabels, { marginLeft: axisWidth + 6 }, ticks.length === 1 && s.singleDate]}>
+        {ticks.map((date, index) => <Text key={date} style={[styles.caption, s.tickLabel, {
+          color: c.muted, textAlign: ticks.length === 1 ? 'center' : index === 0 ? 'left' : index === ticks.length - 1 ? 'right' : 'center',
+        }]}>{dateLabel(date)}</Text>)}
       </View>
     </View>
     {compare && <View style={s.legend}>
@@ -117,16 +125,16 @@ function SeriesLine({ item, first, span, width, height }: { item: Series; first:
 
 const s = StyleSheet.create({
   section: { gap: 10 },
-  chart: { paddingTop: 9, paddingRight: 5, gap: 6 },
+  chart: { paddingRight: 5 },
   axes: { flexDirection: 'row', gap: 6 },
-  yLabels: { width: 38 },
-  axisText: { position: 'absolute', right: 0, fontSize: 11, lineHeight: 14, fontVariant: ['tabular-nums'] },
+  axisText: { position: 'absolute', right: 0, fontSize: 11, lineHeight: 14, includeFontPadding: false, fontVariant: ['tabular-nums'] },
   plot: { flex: 1, position: 'relative' },
   empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   rule: { position: 'absolute', left: 0, right: 0, height: 1 },
   segment: { position: 'absolute', height: 2, borderRadius: 1 },
   dot: { position: 'absolute', width: 6, height: 6, borderRadius: 3 },
-  xLabels: { marginLeft: 44, flexDirection: 'row', justifyContent: 'space-between' },
+  xLabels: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  tickLabel: { flexShrink: 1, minWidth: 0, fontVariant: ['tabular-nums'] },
   singleDate: { justifyContent: 'center' },
   legend: { gap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: CONTROL_HEIGHT.auxiliary, maxWidth: '100%',

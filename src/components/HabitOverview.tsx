@@ -56,8 +56,10 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
     </View>
     <View style={[s.stickyFilters, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
-      <SelectionGroup<HabitStatusFilter> c={c} accessibilityLabel="습관 상태" variant="pills"
-        options={HABIT_STATUS_OPTIONS} value={statusFilter} onChange={onStatusFilter} />
+      <View style={s.statusFilterRow}>
+        <SelectionGroup<HabitStatusFilter> c={c} accessibilityLabel="습관 상태" variant="pills"
+          options={HABIT_STATUS_OPTIONS} value={statusFilter} onChange={onStatusFilter} />
+      </View>
     </View>
     <Panel c={c}>
       <RateBar c={c} label="실천율" rate={practiceRate(total.practiced, total.days)} />
@@ -121,7 +123,9 @@ function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label:
 }
 
 const s = StyleSheet.create({
-  stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4, gap: 5, borderBottomWidth: 1 },
+  stickyFilters: { marginHorizontal: -18, paddingHorizontal: 18, paddingVertical: 4, borderBottomWidth: 1 },
+  // Native StickyHeader moves the outer View's styles to a wrapper. Keep the spacing on the inner row.
+  statusFilterRow: { marginTop: 8 },
   sortedSection: { gap: 2 },
   cards: { gap: 16 },
   habitButton: { flex: 1 },

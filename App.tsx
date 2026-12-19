@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
-import { ActivityIndicator, BackHandler, Modal, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   changeTodayPractice, createHabit, deleteHabit, deleteHabitPractice, editHabitPractice, getOnboardingComplete, getThemePreference, seedDemoData,
@@ -324,15 +324,17 @@ function AppContent() {
         setEditEntryId(undefined);
       }} />}
     {menuOpen && <Modal transparent animationType="fade" visible onRequestClose={() => setMenuOpen(false)}>
-      <SafeAreaView style={[s.menuBackdrop, { backgroundColor: c.overlay }]}>
-        <ActionPressable accessibilityRole="button" accessibilityLabel="메뉴 닫기" onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} />
-        <Panel c={c} style={s.menu}>
-          <Button c={c} label="새 습관 만들기" icon="plus" onPress={() => push({ type: 'create' })} />
-          <Button c={c} label="전체 기록" icon="chart" onPress={() => push({ type: 'stats' })} />
-          <Button c={c} label="실천 타임라인" icon="clock" onPress={() => push({ type: 'practice' })} />
-          <Button c={c} label="보관함" icon="archive" onPress={() => push({ type: 'archive' })} />
-          <Button c={c} label="설정" icon="settings" onPress={() => push({ type: 'settings' })} />
-        </Panel>
+      <SafeAreaView style={[s.fill, { backgroundColor: c.overlay }]}>
+        <ScrollView contentContainerStyle={s.menuBackdrop}>
+          <ActionPressable accessibilityRole="button" accessibilityLabel="메뉴 닫기" onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} />
+          <Panel c={c} style={s.menu}>
+            <Button c={c} label="새 습관 만들기" icon="plus" onPress={() => push({ type: 'create' })} />
+            <Button c={c} label="전체 기록" icon="chart" onPress={() => push({ type: 'stats' })} />
+            <Button c={c} label="실천 타임라인" icon="clock" onPress={() => push({ type: 'practice' })} />
+            <Button c={c} label="보관함" icon="archive" onPress={() => push({ type: 'archive' })} />
+            <Button c={c} label="설정" icon="settings" onPress={() => push({ type: 'settings' })} />
+          </Panel>
+        </ScrollView>
       </SafeAreaView>
     </Modal>}
   </View>;
@@ -345,6 +347,6 @@ const s = StyleSheet.create({
   brandAction: { flex: 1, minHeight: CONTROL_HEIGHT.action, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, justifyContent: 'center', padding: 18, gap: 14 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
-  menuBackdrop: { flex: 1, padding: 16, alignItems: 'center', justifyContent: 'center' },
+  menuBackdrop: { flexGrow: 1, padding: 16, alignItems: 'center', justifyContent: 'center' },
   menu: { width: '100%', maxWidth: 320 },
 });

@@ -114,11 +114,11 @@ export function HabitDetails({ c, isDark, habit, records, today, permission, onP
 
   return <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
     <Panel c={c}>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>{habit.title}</Text>
       <View style={styles.row}>
-        <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{habit.title}</Text>
+        <Text style={[styles.caption, { color: c.muted, flex: 1 }]}>{habit.startDate} 시작{archived ? ' · ' + habit.archivePeriods.at(-1)?.startDate + ' 보관' : ''}</Text>
         <HabitBadgeButton c={c} onPress={() => setShowBadges(true)} />
       </View>
-      <Text style={[styles.caption, { color: c.muted }]}>{habit.startDate} 시작{archived ? ' · ' + habit.archivePeriods.at(-1)?.startDate + ' 보관' : ''}</Text>
       {habit.importedOn && <Text style={[styles.caption, { color: c.muted }]}>이 기기에 가져온 날짜 {habit.importedOn}</Text>}
       <Text style={[styles.bodyText, { color: c.ink }]}>실천율 {periodStats.rate === null ? '집계 전' : `${periodStats.rate}% · ${periodStats.practiced}/${periodStats.days}일`}</Text>
       <Text style={[styles.caption, { color: c.muted }]}>현재 연속 {stats.currentStreak}일 · 최고 연속 {stats.bestStreak}일</Text>

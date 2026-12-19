@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { ReminderTimePickerProps } from './ReminderTimePicker';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, dark, light } from './ui';
 
 function toDate(value: string) {
@@ -48,16 +49,19 @@ export default function ReminderTimePicker({ visible, initialTime, isDark, onCon
   const colors = isDark ? dark : light;
 
   return <Modal visible transparent animationType="slide" onRequestClose={onCancel}>
-    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay }}>
-      <Pressable onPress={onCancel} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-      <View style={{ width: '95%', maxWidth: 440, alignSelf: 'center', margin: 8, padding: 16, borderRadius: 24, backgroundColor: colors.surface, gap: 14 }}>
-        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.ink, textAlign: 'center' }}>알림 시간 선택</Text>
-        <DateTimePicker value={iosValue} mode="time" display="spinner" is24Hour themeVariant={isDark ? 'dark' : 'light'} onChange={(_, value) => { if (value) setIosValue(value); }} />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button c={colors} label="취소" style={{ flex: 1 }} onPress={onCancel} />
-          <Button c={colors} label="시간 적용" tone="primary" style={{ flex: 1 }} onPress={() => onConfirm(toTime(iosValue))} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.overlay }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="알림 시간 선택 닫기" onPress={onCancel}
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+        <View style={{ width: '100%', maxWidth: 440, alignSelf: 'center', padding: 16, borderRadius: 24, backgroundColor: colors.surface, gap: 14 }}>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.ink, textAlign: 'center' }}>알림 시간 선택</Text>
+          <DateTimePicker value={iosValue} mode="time" display="spinner" is24Hour themeVariant={isDark ? 'dark' : 'light'} onChange={(_, value) => { if (value) setIosValue(value); }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button c={colors} label="취소" style={{ flex: 1 }} onPress={onCancel} />
+            <Button c={colors} label="시간 적용" tone="primary" style={{ flex: 1 }} onPress={() => onConfirm(toTime(iosValue))} />
+          </View>
         </View>
-      </View>
-    </View>
+      </ScrollView>
+    </SafeAreaView>
   </Modal>;
 }
