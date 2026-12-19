@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { HABIT_SORT_OPTIONS, nextHabitSort, type HabitList, type HabitSort } from '../domain/habitSort';
@@ -5,7 +6,7 @@ import { CONTROL_HEIGHT, styles, type Palette } from './ui';
 
 function spokenSortLabel(sort: HabitSort) {
   const { label, direction } = HABIT_SORT_OPTIONS[sort];
-  return direction ? `${label} ${direction === 'asc' ? '오름차순' : '내림차순'}` : label;
+  return direction ? `${t(label)} ${direction === 'asc' ? t('오름차순') : t('내림차순')}` : t(label);
 }
 
 export function HabitSortControl({ c, list, value, onChange }: {
@@ -26,7 +27,7 @@ export function HabitSortControl({ c, list, value, onChange }: {
     try {
       await onChange(next);
     } catch {
-      setError('정렬 설정을 저장하지 못했어요. 다시 시도해 주세요.');
+      setError(t('정렬 설정을 저장하지 못했어요. 다시 시도해 주세요.'));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -34,11 +35,11 @@ export function HabitSortControl({ c, list, value, onChange }: {
   }
 
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`습관 정렬, ${spokenSortLabel(value)}`}
-      accessibilityHint={`다음 정렬은 ${spokenSortLabel(next)}이에요.`} accessibilityState={{ disabled: busy }}
+    <Pressable accessibilityRole="button" accessibilityLabel={t('습관 정렬, {0}', spokenSortLabel(value))}
+      accessibilityHint={t('다음 정렬은 {0}이에요.', spokenSortLabel(next))} accessibilityState={{ disabled: busy }}
       disabled={busy} style={s.trigger} onPress={() => void advance()}>
       {({ pressed }) => <Text style={[styles.caption, s.triggerLabel, { color: c.accent, opacity: pressed ? 0.65 : 1 }]}>
-        {`정렬 · ${arrow}${label}`}
+        {t('정렬 · {0}{1}', arrow, t(label))}
       </Text>}
     </Pressable>
     {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}

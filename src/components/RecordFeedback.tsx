@@ -1,3 +1,4 @@
+import { t, getLocale } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { playRecordPulse, prepareRecordHaptics } from '../services/recordHaptics';
@@ -86,8 +87,8 @@ export function RecordFeedback({ c, feedback, reduceMotion, onFinish }: {
       <Animated.View style={[s.card, { opacity, backgroundColor }]}>
         <Icon name={cancelled ? 'heart' : 'check'} color={color} size={22} />
         <Text accessibilityLiveRegion="polite" style={[s.title, { color }]}>
-          {cancelled ? '실천 1회를 취소했어요.'
-            : repeat ? `오늘 ${feedback.count.toLocaleString('ko-KR')}번째 실천도 기록했어요.` : '오늘의 첫 실천을 기록했어요.'}
+          {cancelled ? t('실천 1회를 취소했어요.')
+            : repeat ? t('오늘 {0}번째 실천도 기록했어요.', feedback.count.toLocaleString(getLocale())) : t('오늘의 첫 실천을 기록했어요.')}
         </Text>
       </Animated.View>
     </View>

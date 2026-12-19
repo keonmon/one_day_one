@@ -22,13 +22,10 @@ module.exports = ({ config }) => {
     ...(preview ? {
       name: 'ONE DAY ONE Preview',
       scheme: 'onedayone-preview',
-      locales: {
-        ...config.locales,
-        ko: {
-          ios: { CFBundleDisplayName: '원데이원 Preview' },
-          android: { app_name: '원데이원 Preview' },
-        },
-      },
+      locales: Object.fromEntries(Object.keys(config.locales ?? {}).map(locale => {
+        const name = locale === 'ko' ? '원데이원 Preview' : 'ONE DAY ONE Preview';
+        return [locale, { ios: { CFBundleDisplayName: name }, android: { app_name: name } }];
+      })),
     } : {}),
     ...(preview || versionCode ? {
       android: {

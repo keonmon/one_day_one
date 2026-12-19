@@ -1,9 +1,10 @@
+import { t } from '../i18n';
 import { isDateKey, isPausedOn, MAX_DAILY_COUNT, type DayRecord, type Habit } from './challenge';
 
 export const FREE_DATE_CHANGES = 10;
 export const MAX_PRACTICE_NOTE_LENGTH = 100;
 export const DATE_CHANGES_SETTING = 'practice_date_changes_used';
-export const DATE_CHANGE_LIMIT_MESSAGE = `날짜 변경 ${FREE_DATE_CHANGES}회를 모두 사용했어요. 메모와 실천 시간은 계속 수정할 수 있어요.`;
+export function dateChangeLimitMessage() { return t('날짜 변경 {0}회를 모두 사용했어요. 메모와 실천 시간은 계속 수정할 수 있어요.', FREE_DATE_CHANGES); }
 
 export type PracticeFields = { date: string; time: string; note: string };
 export type HabitPractice = PracticeFields & { id: number; habitId: number };
@@ -33,9 +34,9 @@ export function normalizePracticeFields(fields: PracticeFields): PracticeFields 
   const date = fields.date.trim();
   const time = fields.time.trim();
   const normalized = { date, time: time.length === 5 ? time + ':00' : time, note: fields.note.trim() };
-  if (!isDateKey(date)) throw new Error('날짜를 YYYY-MM-DD 형식으로 입력해 주세요.');
-  if (!validTime(normalized.time)) throw new Error('시간을 24시간제 HH:MM 형식으로 입력해 주세요.');
-  if (!validNote(normalized.note)) throw new Error('메모는 100자 이내 한 줄로 입력해 주세요.');
+  if (!isDateKey(date)) throw new Error(t('날짜를 YYYY-MM-DD 형식으로 입력해 주세요.'));
+  if (!validTime(normalized.time)) throw new Error(t('시간을 24시간제 HH:MM 형식으로 입력해 주세요.'));
+  if (!validNote(normalized.note)) throw new Error(t('메모는 100자 이내 한 줄로 입력해 주세요.'));
   return normalized;
 }
 
@@ -48,15 +49,15 @@ export function validatePracticeDateMove(entry: HabitPractice, fields: PracticeF
   habit: Pick<Habit, 'startDate' | 'archivePeriods'>, today: string, used: number) {
   if (entry.date === fields.date) return used;
   if (fields.date < habit.startDate || fields.date > today || isPausedOn(habit, fields.date)) {
-    throw new Error('습관 시작일부터 오늘까지의 진행 날짜로 옮길 수 있어요.');
+    throw new Error(t('습관 시작일부터 오늘까지의 진행 날짜로 옮길 수 있어요.'));
   }
-  if (used >= FREE_DATE_CHANGES) throw new Error(DATE_CHANGE_LIMIT_MESSAGE);
+  if (used >= FREE_DATE_CHANGES) throw new Error(dateChangeLimitMessage());
   return used + 1;
 }
 
 export function updatePracticeCount(count: number, change: 1 | -1) {
   const next = Math.max(0, count + change);
-  if (next > MAX_DAILY_COUNT) throw new Error('하루에 기록할 수 있는 최대 횟수에 도달했어요.');
+  if (next > MAX_DAILY_COUNT) throw new Error(t('하루에 기록할 수 있는 최대 횟수에 도달했어요.'));
   return next;
 }
 

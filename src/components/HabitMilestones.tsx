@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type ImageStyle } from 'react-native';
 import { earnedHabitBadges, HABIT_BADGES, type BadgeStats, type HabitBadge, type HabitBadgeId } from '../domain/habitBadges';
@@ -37,15 +38,15 @@ type BadgeSource = { title: string; stats: BadgeStats };
 type CollectedBadge = { badge: HabitBadge; habits: string[] };
 
 function badgeLabel(badge: HabitBadge) {
-  if (badge.id === 'first-step') return '첫 걸음';
-  if (badge.basis === 'practiced') return `해냈어요 ${badge.days}일`;
-  return badge.days === 7 ? '일주일 달성' : `${badge.days}일 달성`;
+  if (badge.id === 'first-step') return t('첫 걸음');
+  if (badge.basis === 'practiced') return t('해냈어요 {0}일', badge.days);
+  return badge.days === 7 ? t('일주일 달성') : t('{0}일 달성', badge.days);
 }
 
 function badgeCondition(badge: HabitBadge) {
-  if (badge.id === 'first-step') return '이 습관에 해냈어요를 처음 기록하면 받을 수 있어요.';
-  if (badge.basis === 'practiced') return `해냈어요를 한 번 이상 기록한 날이 누적 ${badge.days}일이면 받을 수 있어요.`;
-  return `이 습관의 누적 진행일이 ${badge.days}일에 도달하면 받을 수 있어요.`;
+  if (badge.id === 'first-step') return t('이 습관에 해냈어요를 처음 기록하면 받을 수 있어요.');
+  if (badge.basis === 'practiced') return t('해냈어요를 한 번 이상 기록한 날이 누적 {0}일이면 받을 수 있어요.', badge.days);
+  return t('이 습관의 누적 진행일이 {0}일에 도달하면 받을 수 있어요.', badge.days);
 }
 
 function BadgeArt({ badge, earned = true, style }: { badge: HabitBadge; earned?: boolean; style: ImageStyle }) {
@@ -58,7 +59,7 @@ function BadgeGrid({ badges, onSelect }: {
 }) {
   return <View testID="habit-badge-grid" style={s.grid}>
     {badges.map(item => <ActionPressable key={item.badge.id} testID={`habit-badge-${item.badge.id}`}
-      accessibilityRole="button" accessibilityLabel={`${badgeLabel(item.badge)} 배지, ${item.habits.length ? '획득' : '미획득'}`}
+      accessibilityRole="button" accessibilityLabel={t('{0} 배지, {1}', badgeLabel(item.badge), item.habits.length ? t('획득') : t('미획득'))}
       onPress={() => onSelect(item)} style={s.tile}>
       <BadgeArt badge={item.badge} earned={item.habits.length > 0} style={s.tileImage} />
     </ActionPressable>)}
@@ -71,13 +72,13 @@ function BadgeDetail({ c, item, showRecipients }: { c: Palette; item: CollectedB
   return <View style={s.detail}>
     <BadgeArt badge={badge} earned={earned} style={s.hero} />
     <Text accessibilityRole="header" style={[styles.title, { color: c.ink, textAlign: 'center' }]}>{badgeLabel(badge)}</Text>
-    {earned && <Text style={[styles.bodyText, { color: c.muted, textAlign: 'center' }]}>{ART[badge.id].meaning}</Text>}
+    {earned && <Text style={[styles.bodyText, { color: c.muted, textAlign: 'center' }]}>{t(ART[badge.id].meaning)}</Text>}
     <View style={[s.recipients, { borderTopColor: c.line }]}>
-      <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>달성 조건</Text>
+      <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>{t('달성 조건')}</Text>
       <Text style={[styles.bodyText, { color: c.muted }]}>{badgeCondition(badge)}</Text>
     </View>
     {earned && showRecipients && <View style={[s.recipients, { borderTopColor: c.line }]}>
-      <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>배지를 받은 습관</Text>
+      <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>{t('배지를 받은 습관')}</Text>
       <View style={styles.wrap}>
         {habits.map(habit => <Text key={habit} style={[s.habitName, { backgroundColor: c.soft, color: c.ink }]}>{habit}</Text>)}
       </View>
@@ -86,7 +87,7 @@ function BadgeDetail({ c, item, showRecipients }: { c: Palette; item: CollectedB
 }
 
 export function HabitBadgeButton({ c, onPress, allHabits = false }: { c: Palette; onPress: () => void; allHabits?: boolean }) {
-  return <Button c={c} label={allHabits ? '받은 배지' : '배지'} icon="chevron-right" iconSize={14} style={s.smallButton} onPress={onPress} />;
+  return <Button c={c} label={allHabits ? t('받은 배지') : t('배지')} icon="chevron-right" iconSize={14} style={s.smallButton} onPress={onPress} />;
 }
 
 export function HabitBadgeCollection({ c, sources, title, onClose, allHabits = false }: {
@@ -105,16 +106,16 @@ export function HabitBadgeCollection({ c, sources, title, onClose, allHabits = f
   const badges = HABIT_BADGES.map(badge => ({ badge, habits: byBadge.get(badge.id) ?? [] }));
   const selection = badges.find(item => item.badge.id === selectedId);
   const back = () => setSelectedId(undefined);
-  const label = allHabits ? '받은 배지' : '배지';
+  const label = allHabits ? t('받은 배지') : t('배지');
 
   return <DismissibleDialog c={c} onClose={onClose} onRequestClose={selection ? back : onClose}>
     <View style={styles.row}>
-      {selection && <Button c={c} label="" icon="chevron-left" accessibilityLabel="배지 목록으로" onPress={back} />}
+      {selection && <Button c={c} label="" icon="chevron-left" accessibilityLabel={t('배지 목록으로')} onPress={back} />}
       <View style={s.grow}>
         <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>{label}</Text>
-        <Text style={[styles.caption, { color: c.muted }]}>{title} · {byBadge.size}/{badges.length}종 획득</Text>
+        <Text style={[styles.caption, { color: c.muted }]}>{t('{0} · {1}/{2}종 획득', title, byBadge.size, badges.length)}</Text>
       </View>
-      <Button c={c} label="" icon="close" accessibilityLabel={`${label} 닫기`} onPress={onClose} />
+      <Button c={c} label="" icon="close" accessibilityLabel={t('{0} 닫기', label)} onPress={onClose} />
     </View>
     <ScrollView key={selectedId ?? 'collection'} nestedScrollEnabled style={{ maxHeight: Math.round(height * 0.64) }}>
       {selection ? <BadgeDetail c={c} item={selection} showRecipients={allHabits} />
@@ -129,7 +130,7 @@ export function HabitBadgeAwardDialog({ c, title, badges, reduceMotion, onClose 
   const single = badges.length === 1;
   return <DismissibleDialog c={c} onClose={onClose} overlay={reduceMotion ? undefined : <GoalConfetti />}>
     <Text accessibilityRole="header" accessibilityLiveRegion="polite"
-      style={[styles.title, s.centerText, { color: c.ink }]}>새 배지를 받았어요!</Text>
+      style={[styles.title, s.centerText, { color: c.ink }]}>{t('새 배지를 받았어요!')}</Text>
     <Text style={[styles.bodyText, s.centerText, { color: c.muted }]}>{title}</Text>
     <View style={s.awards}>
       {badges.map(badge => <View key={badge.id} style={s.award}>
@@ -137,14 +138,14 @@ export function HabitBadgeAwardDialog({ c, title, badges, reduceMotion, onClose 
         <Text style={[styles.section, s.centerText, { color: c.ink }]}>{badgeLabel(badge)}</Text>
       </View>)}
     </View>
-    <Button c={c} label="확인" tone="primary" onPress={onClose} />
+    <Button c={c} label={t('확인')} tone="primary" onPress={onClose} />
   </DismissibleDialog>;
 }
 
 export function HabitStreaks({ c, currentStreak, bestStreak }: { c: Palette; currentStreak: number; bestStreak: number }) {
   return <View style={styles.wrap}>
-    <Text style={[styles.caption, { color: c.ink }]}>연속 실천 {currentStreak}일</Text>
-    <Text style={[styles.caption, { color: c.ink }]}>최고 연속 실천 {bestStreak}일</Text>
+    <Text style={[styles.caption, { color: c.ink }]}>{t('연속 실천 {0}일', currentStreak)}</Text>
+    <Text style={[styles.caption, { color: c.ink }]}>{t('최고 연속 실천 {0}일', bestStreak)}</Text>
   </View>;
 }
 

@@ -1,10 +1,11 @@
+import { t, formatDate } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, Easing, FlatList, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent,
 } from 'react-native';
 import { DismissibleDialog } from './DismissibleDialog';
 import type { Habit } from '../domain/challenge';
-import { comparePracticeNewest, DATE_CHANGE_LIMIT_MESSAGE, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH,
+import { comparePracticeNewest, dateChangeLimitMessage, FREE_DATE_CHANGES, MAX_PRACTICE_NOTE_LENGTH,
   type HabitPractice, type PracticeFields,
 } from '../domain/habitPractice';
 import { blend, habitAccent } from './HabitVisuals';
@@ -68,7 +69,7 @@ export function HabitPracticeRow({ c, accent, entry, ordinal, today, title, anim
   const leadingTint = blend(c.surface, accent, 0.19 + intensity * 0.34);
   const backgroundImage = `linear-gradient(90deg, ${leadingTint} 0px, ${tint} 22px, ${c.surface} 84%)`;
   const secondaryInk = blend(c.ink, c.muted, 0.82);
-  const date = entry.date === today ? '오늘' : entry.date;
+  const date = entry.date === today ? t('오늘') : formatDate(entry.date);
   const time = entry.time.slice(0, 5);
   const hidden = entering || exiting;
   return <Animated.View testID={`practice-row-${entry.id}`} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
@@ -80,7 +81,7 @@ export function HabitPracticeRow({ c, accent, entry, ordinal, today, title, anim
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
     }]} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       <ActionPressable accessibilityRole="button" tabIndex={hidden ? -1 : undefined}
-        accessibilityLabel={[title, date, time, `이날 ${ordinal}번째 실천`, entry.note || '한 줄 메모 남기기'].filter(Boolean).join(', ')}
+        accessibilityLabel={[title, date, time, t('이날 {0}번째 실천', ordinal), entry.note || t('한 줄 메모 남기기')].filter(Boolean).join(', ')}
         onPress={hidden ? undefined : () => onEdit(entry.id)} style={[s.entry, { backgroundColor: c.surface, borderColor: c.line, backgroundImage }]}>
         <View pointerEvents="none" aria-hidden style={[s.entryMarker, { backgroundColor: marker }]} />
         <View style={s.when}>
@@ -90,10 +91,10 @@ export function HabitPracticeRow({ c, accent, entry, ordinal, today, title, anim
         <View style={s.memo}>
           <View style={s.memoMeta}>
             {!!title && <Text numberOfLines={1} style={[styles.caption, s.memoTitle, { color: secondaryInk }]}>{title}</Text>}
-            <Text style={[styles.caption, { color: secondaryInk, flexShrink: 0 }]}>{ordinal}번째</Text>
+            <Text style={[styles.caption, { color: secondaryInk, flexShrink: 0 }]}>{t('{0}번째', ordinal)}</Text>
           </View>
           <Text numberOfLines={2} style={[styles.bodyText, { color: entry.note ? c.ink : secondaryInk, fontWeight: entry.note ? '600' : '400' }]}>
-            {entry.note || '한 줄 메모 남기기'}
+            {entry.note || t('한 줄 메모 남기기')}
           </Text>
         </View>
         <Icon name="edit" color={secondaryInk} size={16} />
@@ -112,15 +113,15 @@ export function HabitPracticeTimeline({ c, isDark, habits, entries, exits, entry
   const visible = useMemo(() => practiceRowsWithExits(entries, exits).filter(entry => filter === undefined || entry.habitId === filter), [entries, exits, filter]);
   return <FlatList data={visible} keyExtractor={entry => String(entry.id)} contentContainerStyle={[styles.body, s.timeline]}
     ListHeaderComponent={<View style={s.timelineHeader}>
-      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>실천 타임라인</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>{t('실천 타임라인')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
-        <Button c={c} label="모든 습관" compact pressed={filter === undefined} tone="outline"
+        <Button c={c} label={t('모든 습관')} compact pressed={filter === undefined} tone="outline"
           onPress={() => setFilter(undefined)} />
         {habits.map(habit => <Button key={habit.id} c={c} label={habit.title} compact
           pressed={filter === habit.id} tone="outline" onPress={() => setFilter(habit.id)} />)}
       </ScrollView>
     </View>}
-    ListEmptyComponent={<Text style={[styles.bodyText, { color: c.muted }]}>아직 시간별 실천 기록이 없어요.</Text>}
+    ListEmptyComponent={<Text style={[styles.bodyText, { color: c.muted }]}>{t('아직 시간별 실천 기록이 없어요.')}</Text>}
     renderItem={({ item }) => {
       const habit = byId.get(item.habitId);
       if (!habit) return null;
@@ -145,11 +146,11 @@ export function HabitPracticeCancelDialog({ c, onClose, onConfirm }: { c: Palett
   }
 
   return <DismissibleDialog c={c} onClose={close} busy={busy}>
-    <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>오늘 실천 1회를 취소할까요?</Text>
-    <Text style={[styles.bodyText, { color: c.muted }]}>가장 최근 실천 기록을 지워요. 함께 남긴 메모가 있다면 같이 지워져요.</Text>
+    <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>{t('오늘 실천 1회를 취소할까요?')}</Text>
+    <Text style={[styles.bodyText, { color: c.muted }]}>{t('가장 최근 실천 기록을 지워요. 함께 남긴 메모가 있다면 같이 지워져요.')}</Text>
     <View style={styles.wrap}>
-      <Button c={c} label="닫기" onPress={close} disabled={busy} />
-      <Button c={c} label="1회 취소 확인" tone="danger" onPress={() => void confirm()} disabled={busy} style={s.save} />
+      <Button c={c} label={t('닫기')} onPress={close} disabled={busy} />
+      <Button c={c} label={t('1회 취소 확인')} tone="danger" onPress={() => void confirm()} disabled={busy} style={s.save} />
     </View>
   </DismissibleDialog>;
 }
@@ -268,21 +269,21 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
     else close();
   }}>
     <View style={styles.row}>
-      <Text accessibilityRole="header" style={[styles.section, { color: c.ink, flex: 1 }]}>실천 메모</Text>
-      <Button c={c} label="" icon="close" accessibilityLabel="메모 편집 닫기" onPress={close} disabled={busy} />
+      <Text accessibilityRole="header" style={[styles.section, { color: c.ink, flex: 1 }]}>{t('실천 메모')}</Text>
+      <Button c={c} label="" icon="close" accessibilityLabel={t('메모 편집 닫기')} onPress={close} disabled={busy} />
     </View>
-    <Text style={[styles.caption, { color: c.muted }]}>한 줄 메모 · 최대 {MAX_PRACTICE_NOTE_LENGTH}자</Text>
-    <TextInput ref={noteInput} accessibilityLabel="한 줄 메모" editable={!busy} value={note}
+    <Text style={[styles.caption, { color: c.muted }]}>{t('한 줄 메모 · 최대 {0}자', MAX_PRACTICE_NOTE_LENGTH)}</Text>
+    <TextInput ref={noteInput} accessibilityLabel={t('한 줄 메모')} editable={!busy} value={note}
       autoFocus={Platform.OS === 'web'} showSoftInputOnFocus
       onPressIn={cancelInitialFocus} onChangeText={value => { cancelInitialFocus(); setNote(value); }}
-      maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder="오늘의 실천을 짧게 남겨요" placeholderTextColor={c.muted} style={field} />
+      maxLength={MAX_PRACTICE_NOTE_LENGTH} placeholder={t('오늘의 실천을 짧게 남겨요')} placeholderTextColor={c.muted} style={field} />
     <View style={styles.row}>
-      <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 시간 · {time}</Text>
-      <Button c={c} label="시간 변경" icon="clock" disabled={busy || Boolean(picker)} onPress={() => openPicker('time')} />
+      <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{t('실천 시간 · {0}', time)}</Text>
+      <Button c={c} label={t('시간 변경')} icon="clock" disabled={busy || Boolean(picker)} onPress={() => openPicker('time')} />
     </View>
     <View style={styles.row}>
-      <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>실천 날짜 · {date}</Text>
-      {remaining > 0 && <Button c={c} label="날짜 변경" icon="calendar" disabled={busy || Boolean(picker)}
+      <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{t('실천 날짜 · {0}', formatDate(date))}</Text>
+      {remaining > 0 && <Button c={c} label={t('날짜 변경')} icon="calendar" disabled={busy || Boolean(picker)}
         onPress={() => openPicker('date')} />}
     </View>
     {picker && <PracticeDateTimePicker key={picker} c={c} isDark={isDark} mode={picker}
@@ -294,27 +295,27 @@ export function HabitPracticeEditor({ c, isDark, entry, habitStart, today, dateC
       }}
       onCancel={() => setPicker(undefined)} onError={() => {
         setPicker(undefined);
-        setError('기기 선택기를 열지 못했어요. 다시 시도해 주세요.');
+        setError(t('기기 선택기를 열지 못했어요. 다시 시도해 주세요.'));
       }} />}
     <Text style={[styles.caption, { color: c.muted }]}>{remaining > 0
-      ? `무료 날짜 변경 ${remaining}회 남음` : DATE_CHANGE_LIMIT_MESSAGE}</Text>
+      ? t('무료 날짜 변경 {0}회 남음', remaining) : dateChangeLimitMessage()}</Text>
     {!!error && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.danger }]}>{error}</Text>}
     {confirmDelete ? <>
-      <Text style={[styles.bodyText, { color: c.ink }]}>이 실천 기록과 메모를 삭제할까요? 해당 날짜의 실천 횟수가 1회 줄어요.</Text>
+      <Text style={[styles.bodyText, { color: c.ink }]}>{t('이 실천 기록과 메모를 삭제할까요? 해당 날짜의 실천 횟수가 1회 줄어요.')}</Text>
       <View style={styles.wrap}>
-        <Button c={c} label="돌아가기" disabled={busy} onPress={() => { setConfirmDelete(false); setError(''); }} />
-        <Button c={c} label="삭제 확인" tone="danger" disabled={busy}
-          onPress={() => void submit(onDelete, '실천 기록을 삭제하지 못했어요.')} />
+        <Button c={c} label={t('돌아가기')} disabled={busy} onPress={() => { setConfirmDelete(false); setError(''); }} />
+        <Button c={c} label={t('삭제 확인')} tone="danger" disabled={busy}
+          onPress={() => void submit(onDelete, t('실천 기록을 삭제하지 못했어요.'))} />
       </View>
     </> : <View style={styles.wrap}>
-      <Button c={c} label="삭제" tone="danger" disabled={busy || Boolean(picker)} onPress={() => {
+      <Button c={c} label={t('삭제')} tone="danger" disabled={busy || Boolean(picker)} onPress={() => {
         cancelInitialFocus();
         Keyboard.dismiss();
         setError('');
         setConfirmDelete(true);
       }} />
-      <Button c={c} label="저장" tone="primary" disabled={busy || Boolean(picker)} style={s.save}
-        onPress={() => void submit(() => onSave({ date, time: time === originalTime ? entry.time : time, note }), '메모를 저장하지 못했어요.')} />
+      <Button c={c} label={t('저장')} tone="primary" disabled={busy || Boolean(picker)} style={s.save}
+        onPress={() => void submit(() => onSave({ date, time: time === originalTime ? entry.time : time, note }), t('메모를 저장하지 못했어요.'))} />
     </View>}
   </DismissibleDialog>;
 }

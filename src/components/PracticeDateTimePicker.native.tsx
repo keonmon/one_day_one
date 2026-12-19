@@ -1,3 +1,4 @@
+import { t, getLocale } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
@@ -32,6 +33,7 @@ export default function PracticeDateTimePicker({ c, isDark, mode, value, minimum
     let active = true;
     DateTimePickerAndroid.open({
       mode, display: 'default', value: pickerValue(value, mode),
+      positiveButton: { label: t('확인') }, negativeButton: { label: t('취소') },
       ...(mode === 'date' ? { minimumDate: localPickerDate(minimumDate), maximumDate: localPickerDate(maximumDate) } : { is24Hour: true }),
       onValueChange: (_, date) => { if (active) callbacks.current.onConfirm(selectedValue(date, mode)); },
       onDismiss: () => { if (active) callbacks.current.onCancel(); },
@@ -45,13 +47,13 @@ export default function PracticeDateTimePicker({ c, isDark, mode, value, minimum
 
   if (Platform.OS === 'android') return null;
   return <View style={{ gap: 8 }}>
-    <DateTimePicker mode={mode} display="spinner" value={draft} themeVariant={isDark ? 'dark' : 'light'}
+    <DateTimePicker mode={mode} display="spinner" value={draft} locale={getLocale()} themeVariant={isDark ? 'dark' : 'light'}
       minimumDate={mode === 'date' ? localPickerDate(minimumDate) : undefined}
       maximumDate={mode === 'date' ? localPickerDate(maximumDate) : undefined}
       onValueChange={(_, date) => setDraft(date)} />
     <View style={styles.wrap}>
-      <Button c={c} label="취소" onPress={onCancel} />
-      <Button c={c} label="선택 적용" tone="primary" onPress={() => onConfirm(selectedValue(draft, mode))} />
+      <Button c={c} label={t('취소')} onPress={onCancel} />
+      <Button c={c} label={t('선택 적용')} tone="primary" onPress={() => onConfirm(selectedValue(draft, mode))} />
     </View>
   </View>;
 }

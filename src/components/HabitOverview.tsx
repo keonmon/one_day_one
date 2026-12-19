@@ -1,3 +1,4 @@
+import { t, formatDate } from '../i18n';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { habitRateDates, habitRateHistory, habitStats, isArchived, practiceRate, ratePeriodStart, type DayRecord, type Habit, type RatePeriod } from '../domain/challenge';
@@ -27,7 +28,7 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
   const [showBadges, setShowBadges] = useState(false);
   const visibleHabits = useMemo(() => habits.filter(habit =>
     statusFilter === 'all' || isArchived(habit) === (statusFilter === 'archived')), [habits, statusFilter]);
-  const filterLabel = HABIT_STATUS_OPTIONS.find(option => option.value === statusFilter)?.label ?? '전체';
+  const filterLabel = t(HABIT_STATUS_OPTIONS.find(option => option.value === statusFilter)?.accessibilityLabel ?? '전체 습관');
   const start = ratePeriodStart(period, today);
   const dates = useMemo(() => {
     if (!visibleHabits.length) return [];
@@ -51,31 +52,33 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
   const showsSortDetail = !['rate', 'rate-asc', 'started', 'started-asc'].includes(sort);
   return <ScrollView contentContainerStyle={styles.body} stickyHeaderIndices={[1]}>
     <View style={styles.row}>
-      <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>전체 기록</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink, flex: 1 }]}>{t('전체 기록')}</Text>
       <HabitBadgeButton c={c} allHabits onPress={() => setShowBadges(true)} />
     </View>
     <View style={[s.stickyFilters, { backgroundColor: c.bg, borderBottomColor: c.line }]}>
       <HabitRatePeriodPicker c={c} period={period} onPeriod={onPeriod} />
       <View style={s.statusFilterRow}>
-        <SelectionGroup<HabitStatusFilter> c={c} accessibilityLabel="습관 상태" variant="pills"
-          options={HABIT_STATUS_OPTIONS} value={statusFilter} onChange={onStatusFilter} />
+        <SelectionGroup<HabitStatusFilter> c={c} accessibilityLabel={t('습관 상태')} variant="pills"
+          options={HABIT_STATUS_OPTIONS.map(option => ({ ...option, label: t(option.label), accessibilityLabel: t(option.accessibilityLabel) }))}
+          value={statusFilter} onChange={onStatusFilter} />
       </View>
     </View>
     <Panel c={c}>
-      <RateBar c={c} label="실천율" rate={practiceRate(total.practiced, total.days)} />
-      <Text style={[styles.caption, { color: c.muted }]}>실천 {total.practiced}일 / 진행 {total.days}일 · 총 {total.times}회</Text>
-      {visibleHabits.some(isArchived) && <Text style={[styles.caption, { color: c.muted }]}>보관한 습관의 이전 기록도 포함해요. 쉬는 기간은 실천율에 반영하지 않아요.</Text>}
-      {statusFilter !== 'archived' && <Button c={c} label={`오늘 미실천 습관 ${remainingCount}개`} icon="chevron-right" tone="primary" onPress={onOpenRemaining} />}
+      <RateBar c={c} label={t('실천율')} rate={practiceRate(total.practiced, total.days)} />
+      <Text style={[styles.caption, { color: c.muted }]}>{t('실천 {0}일 / 진행 {1}일 · 총 {2}회', total.practiced, total.days, total.times)}</Text>
+      {visibleHabits.some(isArchived) && <Text style={[styles.caption, { color: c.muted }]}>{t('보관한 습관의 이전 기록도 포함해요. 쉬는 기간은 실천율에 반영하지 않아요.')}</Text>}
+      {statusFilter !== 'archived' && <Button c={c} label={t('오늘 미실천 습관 {0}개', remainingCount)} icon="chevron-right" tone="primary" onPress={onOpenRemaining} />}
     </Panel>
-    {showBadges && <HabitBadgeCollection c={c} allHabits title={filterLabel + ' 습관'} sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
+    {showBadges && <HabitBadgeCollection c={c} allHabits title={filterLabel} sources={rows.map(({ habit, lifetime }) => ({ title: habit.title, stats: lifetime }))}
       onClose={() => setShowBadges(false)} />}
     <Panel c={c}>
-      <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>습관별 실천율 비교</Text>
-      <HabitRateChart c={c} label="습관별 실천율 비교" dates={dates} series={series} />
-      <Text style={[styles.caption, { color: c.muted }]}>선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.</Text>
+      <Text accessibilityRole="header" style={[styles.section, { color: c.ink }]}>{t('습관별 실천율 비교')}</Text>
+      <HabitRateChart c={c} label={t('습관별 실천율 비교')} dates={dates} series={series} />
+      <Text style={[styles.caption, { color: c.muted }]}>{t('선택한 기간의 시작일부터 날짜별로 누적해요. 보관 기간은 집계에서 제외해요.')}</Text>
     </Panel>
     {rows.length === 0 && <Panel c={c}>
-      <Text style={[styles.bodyText, { color: c.muted }]}>{statusFilter === 'all' ? '아직 등록된 습관이 없어요.' : filterLabel + ' 습관이 없어요.'}</Text>
+      <Text style={[styles.bodyText, { color: c.muted }]}>{statusFilter === 'all' ? t('아직 등록된 습관이 없어요.')
+        : statusFilter === 'archived' ? t('보관한 습관이 없어요') : t('진행 중인 습관이 없어요.')}</Text>
     </Panel>}
     {rows.length > 0 && <View style={s.sortedSection}>
       <HabitSortControl c={c} list="stats" value={sort} onChange={onSort} />
@@ -86,20 +89,18 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
           const buttonPalette = { ...c, ink: color, soft: blend(c.surface, color, isDark ? 0.16 : 0.1) };
           return <Panel c={c} key={habit.id}>
             <View style={styles.row}>
-              {habit.id === primaryId && <View accessible accessibilityLabel="대표 습관">
+              {habit.id === primaryId && <View accessible accessibilityLabel={t('대표 습관')}>
                 <Icon name="star-filled" color={c.primaryStar} size={16} />
               </View>}
               <Button c={buttonPalette} label={habit.title} icon="chevron-right" style={s.habitButton}
                 leading={isArchived(habit) ? <HabitArchiveBadge c={c} iconOnly /> : undefined}
-                accessibilityLabel={`${habit.title} 캘린더 열기${isArchived(habit) ? ', 보관 중' : ''}`}
+                accessibilityLabel={t('{0} 캘린더 열기{1}', habit.title, isArchived(habit) ? t(', 보관 중') : '')}
                 onPress={() => onOpen(habit.id, swipeIds)} />
             </View>
-            {isArchived(habit) && <Text style={[styles.caption, { color: c.muted }]}>
-              {habit.archivePeriods.at(-1)?.startDate}부터 보관
-            </Text>}
+            {isArchived(habit) && <Text style={[styles.caption, { color: c.muted }]}>{t('{0}부터 보관', formatDate(habit.archivePeriods.at(-1)?.startDate))}</Text>}
             {showsSortDetail && <Text style={[styles.caption, { color: c.muted }]}>{habitSortDetail(row, sort, index + 1, today)}</Text>}
-            <RateBar c={c} color={color} label="실천율" rate={stats.rate} />
-            <Text style={[styles.caption, { color: c.muted }]}>시작일 {habit.startDate} · 실천 {stats.practiced}일 / 진행 {stats.days}일{sort === 'times' ? '' : ` · 총 ${stats.times}회`}</Text>
+            <RateBar c={c} color={color} label={t('실천율')} rate={stats.rate} />
+            <Text style={[styles.caption, { color: c.muted }]}>{t('시작일 {0} · 실천 {1}일 / 진행 {2}일{3}', formatDate(habit.startDate), stats.practiced, stats.days, sort === 'times' ? '' : t(' · 총 {0}회', stats.times))}</Text>
             <HabitStreaks c={c} currentStreak={lifetime.currentStreak} bestStreak={lifetime.bestStreak} />
           </Panel>;
         })}
@@ -109,7 +110,7 @@ export function HabitOverview({ c, isDark, habits, records, today, primaryId, so
 }
 
 function RateBar({ c, color, label, rate }: { c: Palette; color?: string; label: string; rate: number | null }) {
-  const value = rate === null ? '집계 전' : `${rate}%`;
+  const value = rate === null ? t('집계 전') : `${rate}%`;
   return <View accessible accessibilityLabel={`${label} ${value}`} style={s.rate}>
     <View style={styles.row}>
       <Text style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{label}</Text>

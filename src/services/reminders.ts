@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { displayReminderMessage } from '../content/reminders';
 import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
 import { Linking, Platform } from 'react-native';
@@ -19,7 +21,7 @@ function usesCustomChannel() {
 async function ensureChannel() {
  if (!usesCustomChannel()) return undefined;
  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-   name: '습관 알림', importance: Notifications.AndroidImportance.DEFAULT,
+   name: t('습관 알림'), importance: Notifications.AndroidImportance.DEFAULT,
  });
  return CHANNEL_ID;
 }
@@ -65,7 +67,7 @@ export function reconcileReminderSchedule() {
 
 async function syncReminderSchedule(): Promise<ReminderScheduleFailure[]> {
  const [habits, scheduled] = await Promise.all([listHabits(), Notifications.getAllScheduledNotificationsAsync()]);
- const titles = new Set(habits.flatMap(habit => [`${habit.title} 습관`, `${habit.title} 챌린지`]));
+ const titles = new Set(habits.flatMap(habit => [`${habit.title} 습관`, `${habit.title} 챌린지`, t('{0} 습관', habit.title)]));
  const managed = scheduled.filter(item => item.identifier.startsWith(REMINDER_PREFIX)
    || typeof item.content.data?.challengeId === 'number'
    || typeof item.content.data?.reminderId === 'number'
@@ -92,7 +94,7 @@ async function syncReminderSchedule(): Promise<ReminderScheduleFailure[]> {
            date: day,
            time: row.time,
            reminderId: row.id,
-           content: { title: `${habit.title} 습관`, body: row.message, data: { challengeId: habit.id, reminderId: row.id } },
+           content: { title: t('{0} 습관', habit.title), body: displayReminderMessage(row.message), data: { challengeId: habit.id, reminderId: row.id } },
          });
        }
      }
@@ -113,7 +115,7 @@ async function syncReminderSchedule(): Promise<ReminderScheduleFailure[]> {
    }
  }
 
- if (cleanUpFailed) throw new Error('기존 알림을 정리하지 못했어요.');
+ if (cleanUpFailed) throw new Error(t('기존 알림을 정리하지 못했어요.'));
  const missing = desired.filter(slot => !kept.has(slot.identifier));
  if (missing.length === 0 || await getReminderPermission() !== 'granted') return [];
  const channelId = await ensureChannel();

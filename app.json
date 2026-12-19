@@ -2,7 +2,11 @@
   "expo": {
     "name": "ONE DAY ONE",
     "locales": {
-      "ko": "./locales/ko.json"
+      "ko": "./locales/ko.json",
+      "en": "./locales/en.json",
+      "ja": "./locales/ja.json",
+      "es": "./locales/es.json",
+      "pt-BR": "./locales/pt-BR.json"
     },
     "slug": "one-day-one",
     "scheme": "onedayone",
@@ -41,6 +45,7 @@
         }
       }],
       "expo-sqlite",
+      ["expo-localization", { "supportedLocales": ["ko", "en", "ja", "es", "pt-BR"] }],
       "expo-notifications",
       "@react-native-community/datetimepicker"
     ]

@@ -1,3 +1,4 @@
+import { t } from './src/i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { ActivityIndicator, BackHandler, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
@@ -10,6 +11,7 @@ import { canRecordToday, isArchived, localDateKey, type DayRecord, type RatePeri
 import { localPracticeTime, type HabitPractice, type PracticeChange } from './src/domain/habitPractice';
 import type { TransferHabit } from './src/domain/challengeTransfer';
 import { useHabitData } from './src/hooks/useHabitData';
+import { useAppLanguage } from './src/hooks/useAppLanguage';
 import { useHabitBadgeAwards } from './src/hooks/useHabitBadgeAwards';
 import { useReminderLifecycle } from './src/hooks/useReminderLifecycle';
 import { useAdMob } from './src/services/adMob';
@@ -67,6 +69,7 @@ function AppContent() {
   const launchInert = useWebInert(launchVisible);
   const { habits, active, archived, records, entries, entriesByHabit, entryOrdinals, dateChangesUsed, primaryId, sorts,
     load, updateHabit, updatePractice, removeHabit, makePrimary, changeSort, move } = useHabitData();
+  const { language, languagePreference, restoreLanguage, selectLanguage } = useAppLanguage();
   const { today, permission, reminderSyncFailed, reminderScheduleFailures, refreshPermission, syncReminders } = useReminderLifecycle();
   const remainingIds = useMemo(() => new Set(active.filter(habit => canRecordToday(habit, today)
     && !records[habit.id]?.some(record => record.date === today && record.count > 0)).map(habit => habit.id)), [active, records, today]);
@@ -146,12 +149,12 @@ function AppContent() {
   const initialize = useCallback(() => {
     setNotice('');
     const theme = getThemePreference().then(restoreTheme).finally(() => setThemeReady(true));
-    void Promise.all([load(), getOnboardingComplete(), theme, loadBadgeHistory()]).then(([, done]) => {
+    void Promise.all([load(), getOnboardingComplete(), theme, loadBadgeHistory(), restoreLanguage()]).then(([, done]) => {
       setOnboarded(done);
-      void syncReminders();
-    }).catch(() => setNotice('저장된 데이터를 불러오지 못했어요.')).finally(() => setInitialLoadFinished(true));
-  }, [load, loadBadgeHistory, restoreTheme, syncReminders]);
+    }).catch(() => setNotice(t('저장된 데이터를 불러오지 못했어요.'))).finally(() => setInitialLoadFinished(true));
+  }, [load, loadBadgeHistory, restoreTheme, restoreLanguage]);
   useEffect(initialize, [initialize]);
+  useEffect(() => { if (onboarded !== null) void syncReminders(); }, [language, onboarded, syncReminders]);
 
   function applyPracticeChange(result: PracticeChange, scrollBeforeExit = false) {
     if (result.removedId !== undefined) {
@@ -179,7 +182,7 @@ function AppContent() {
       applyPracticeChange(result, change === -1);
       setFeedback({ key: ++feedbackKey.current, habitId: id, date, count: result.days[0].count,
         kind: change === 1 ? 'recorded' : 'cancelled' });
-    } catch (error) { setNotice(error instanceof Error ? error.message : '기록을 저장하지 못했어요.'); }
+    } catch (error) { setNotice(error instanceof Error ? error.message : t('기록을 저장하지 못했어요.')); }
   }
 
   async function create(fields: Pick<TransferHabit, 'title' | 'category' | 'color' | 'reminders'>) {
@@ -187,10 +190,10 @@ function AppContent() {
     const startDate = localDateKey();
     const firstPracticeHint = habits.length === 0;
     const id = await createHabit({ ...fields, startDate, archivePeriods: [], records: [] }, !onboarded);
-    await load().catch(() => setNotice('습관을 저장했어요. 목록을 새로 읽으려면 앱을 다시 열어 주세요.'));
+    await load().catch(() => setNotice(t('습관을 저장했어요. 목록을 새로 읽으려면 앱을 다시 열어 주세요.')));
     setOnboarded(true);
     setRoutes([HOME, { type: 'calendar', id, firstPracticeHint }]);
-    if (fields.reminders.length && !await syncReminders()) setNotice('습관을 저장했어요. 설정에서 알림 예약을 다시 시도해 주세요.');
+    if (fields.reminders.length && !await syncReminders()) setNotice(t('습관을 저장했어요. 설정에서 알림 예약을 다시 시도해 주세요.'));
   }
 
   async function exitSetup() {
@@ -204,15 +207,15 @@ function AppContent() {
     const archivePeriods = await setHabitArchived(id, archive);
     updateHabit(id, { archivePeriods });
     setRoutes(archive ? [HOME] : [HOME, { type: 'calendar', id }]);
-    setNotice(archive ? '습관을 보관했어요.' : '습관을 다시 시작했어요.');
-    if (!await syncReminders()) setNotice('습관을 저장했어요. 설정에서 알림 갱신을 다시 시도해 주세요.');
+    setNotice(archive ? t('습관을 보관했어요.') : t('습관을 다시 시작했어요.'));
+    if (!await syncReminders()) setNotice(t('습관을 저장했어요. 설정에서 알림 갱신을 다시 시도해 주세요.'));
   }
 
   async function remove(id: number, wasArchived: boolean) {
     await deleteHabit(id);
     removeHabit(id);
     setRoutes(wasArchived ? [HOME, { type: 'archive' }] : [HOME]);
-    if (!await syncReminders()) setNotice('습관을 삭제했어요. 설정에서 알림 정리를 다시 시도해 주세요.');
+    if (!await syncReminders()) setNotice(t('습관을 삭제했어요. 설정에서 알림 정리를 다시 시도해 주세요.'));
   }
 
   async function choosePrimary(id: number) {
@@ -220,12 +223,12 @@ function AppContent() {
     savingPrimary.current = true;
     setNotice('');
     try { await makePrimary(id); }
-    catch { setNotice('대표 습관을 저장하지 못했어요. 다시 시도해 주세요.'); }
+    catch { setNotice(t('대표 습관을 저장하지 못했어요. 다시 시도해 주세요.')); }
     finally { savingPrimary.current = false; }
   }
 
   const template = onboarded === null ? <View style={s.center}>
-    {notice ? <><Text style={{ color: c.ink }}>{notice}</Text><Button c={c} label="다시 시도" onPress={initialize} /></> : <ActivityIndicator color={c.accent} />}
+    {notice ? <><Text style={{ color: c.ink }}>{notice}</Text><Button c={c} label={t('다시 시도')} onPress={initialize} /></> : <ActivityIndicator color={c.accent} />}
   </View> : setup ? <HabitSetup key={preview ? 'preview' : onboarded ? 'create' : 'onboarding'} c={c} isDark={isDark}
     existingTitles={preview ? [] : habits.map(habit => habit.title)} permission={preview ? 'unsupported' : permission}
     onPermission={() => refreshPermission(true)} onCreate={create} onboarding={!onboarded || preview} preview={preview} onExit={exitSetup} />
@@ -244,7 +247,8 @@ function AppContent() {
     : screen.type === 'practice' ? <HabitPracticeTimeline c={c} isDark={isDark} habits={habits} entryOrdinals={entryOrdinals}
       entries={entries} exits={practiceExits} today={today} newEntryId={practiceEntrance?.timeline ? practiceEntrance.id : undefined}
       reduceMotion={reduceMotion} onEntered={finishTimelineEntrance} onExited={finishPracticeExit} onEdit={setEditEntryId} />
-    : screen.type === 'settings' ? <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, () => setNotice('화면 모드를 저장하지 못했어요.'))}
+    : screen.type === 'settings' ? <Settings c={c} themePreference={themePreference} onTheme={value => selectTheme(value, () => setNotice(t('화면 모드를 저장하지 못했어요.')))}
+      languagePreference={languagePreference} onLanguage={selectLanguage}
       permission={permission} onPermission={() => refreshPermission(permission !== 'error')}
       onPreview={() => push({ type: 'preview' })} onSeed={SHOW_DEMO ? async () => { await seedDemoData(localDateKey()); await load(); } : undefined}
       onAdPrivacy={ads.openPrivacyOptions} onAdRetry={ads.retryInitialization} reminderSyncFailed={reminderSyncFailed}
@@ -277,7 +281,7 @@ function AppContent() {
       permission={permission} onPermission={() => refreshPermission(true)} failures={reminderScheduleFailures} onReminderSync={syncReminders}
       onColor={async color => { await setHabitColor(selected.id, color); updateHabit(selected.id, { color }); }}
       onArchive={value => archiveHabit(selected.id, value)} onDelete={() => remove(selected.id, isArchived(selected))} />
-    : <View style={s.center}><Button c={c} label="홈으로" onPress={goHome} /></View>;
+    : <View style={s.center}><Button c={c} label={t('홈으로')} onPress={goHome} /></View>;
 
   return <View style={s.fill}>
     <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
@@ -286,12 +290,12 @@ function AppContent() {
         accessibilityElementsHidden={launchVisible} importantForAccessibility={launchVisible ? 'no-hide-descendants' : 'auto'}>
         <View style={styles.frame} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
           {onboarded === true && !preview && <View style={styles.toolbar}>
-            {screen.type === 'home' ? <Button c={c} label="" icon="menu" accessibilityLabel="메뉴 열기" onPress={() => setMenuOpen(true)} />
-              : <Button c={c} label="" icon="chevron-left" accessibilityLabel="뒤로" onPress={back} />}
-            <ActionPressable accessibilityRole="button" accessibilityLabel="ONE DAY ONE 홈" onPress={goHome} style={s.brandAction}>
+            {screen.type === 'home' ? <Button c={c} label="" icon="menu" accessibilityLabel={t('메뉴 열기')} onPress={() => setMenuOpen(true)} />
+              : <Button c={c} label="" icon="chevron-left" accessibilityLabel={t('뒤로')} onPress={back} />}
+            <ActionPressable accessibilityRole="button" accessibilityLabel={t('ONE DAY ONE 홈')} onPress={goHome} style={s.brandAction}>
               <Text style={[s.brand, { color: c.ink }]}>ONE DAY ONE</Text>
             </ActionPressable>
-            <ThemeToggle c={c} isDark={isDark} reduceMotion={reduceMotion} onPress={() => toggleTheme(() => setNotice('화면 모드를 저장하지 못했어요.'))} />
+            <ThemeToggle c={c} isDark={isDark} reduceMotion={reduceMotion} onPress={() => toggleTheme(() => setNotice(t('화면 모드를 저장하지 못했어요.')))} />
           </View>}
           <View style={s.body}>
             {template}
@@ -300,7 +304,7 @@ function AppContent() {
           </View>
           {!!notice && onboarded !== null && <View style={s.notice}>
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, { color: c.ink, flex: 1 }]}>{notice}</Text>
-            <Button c={c} label="" icon="close" accessibilityLabel="안내 닫기" onPress={() => setNotice('')} />
+            <Button c={c} label="" icon="close" accessibilityLabel={t('안내 닫기')} onPress={() => setNotice('')} />
           </View>}
           <AdSpace banner={ads.banner} width={width} screen={screen.type} covered={launchVisible || menuOpen || Boolean(editingEntry || cancelPractice || badgeAward) || preview || onboarded !== true} />
         </View>
@@ -326,13 +330,13 @@ function AppContent() {
     {menuOpen && <Modal transparent animationType="fade" visible onRequestClose={() => setMenuOpen(false)}>
       <SafeAreaView style={[s.fill, { backgroundColor: c.overlay }]}>
         <ScrollView contentContainerStyle={s.menuBackdrop}>
-          <ActionPressable accessibilityRole="button" accessibilityLabel="메뉴 닫기" onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} />
+          <ActionPressable accessibilityRole="button" accessibilityLabel={t('메뉴 닫기')} onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} />
           <Panel c={c} style={s.menu}>
-            <Button c={c} label="새 습관 만들기" icon="plus" onPress={() => push({ type: 'create' })} />
-            <Button c={c} label="전체 기록" icon="chart" onPress={() => push({ type: 'stats' })} />
-            <Button c={c} label="실천 타임라인" icon="clock" onPress={() => push({ type: 'practice' })} />
-            <Button c={c} label="보관함" icon="archive" onPress={() => push({ type: 'archive' })} />
-            <Button c={c} label="설정" icon="settings" onPress={() => push({ type: 'settings' })} />
+            <Button c={c} label={t('새 습관 만들기')} icon="plus" onPress={() => push({ type: 'create' })} />
+            <Button c={c} label={t('전체 기록')} icon="chart" onPress={() => push({ type: 'stats' })} />
+            <Button c={c} label={t('실천 타임라인')} icon="clock" onPress={() => push({ type: 'practice' })} />
+            <Button c={c} label={t('보관함')} icon="archive" onPress={() => push({ type: 'archive' })} />
+            <Button c={c} label={t('설정')} icon="settings" onPress={() => push({ type: 'settings' })} />
           </Panel>
         </ScrollView>
       </SafeAreaView>

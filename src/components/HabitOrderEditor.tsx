@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import type { Habit } from '../domain/challenge';
@@ -187,7 +188,7 @@ function HabitOrderEditorList({ c, isDark, habits, primaryId, busy, onMove, rowH
       lifted && s.raised]}>
       <View style={[s.dot, { backgroundColor: habitAccent(isDark, habit.color) }]} />
       <Text numberOfLines={1} style={[styles.bodyText, s.name, { color: c.ink }]}>{habit.title}</Text>
-      {pinned ? <Text style={[styles.caption, { color: c.muted }]}>대표</Text>
+      {pinned ? <Text style={[styles.caption, { color: c.muted }]}>{t('대표')}</Text>
         : <View pointerEvents="none" style={s.handle}><Icon name="grip" color={c.muted} /></View>}
     </View>;
   }
@@ -208,11 +209,11 @@ function HabitOrderEditorList({ c, isDark, habits, primaryId, busy, onMove, rowH
           return <MovingSlot key={habit.id} index={rank.get(habit.id) ?? index} rowHeight={rowHeight} reduced={reduced} hidden={habit.id === preview?.id}>
             {row(habit)}
             {!pinned && <View {...handleFor(habit.id)} accessible
-              accessibilityLabel={habit.title + ' 순서 이동'} accessibilityRole="adjustable"
+              accessibilityLabel={habit.title + t(' 순서 이동')} accessibilityRole="adjustable"
               accessibilityState={{ disabled: busy || Boolean(preview) }}
               accessibilityActions={[
-                ...(index > first ? [{ name: 'decrement', label: '한 칸 위로 이동' }] : []),
-                ...(index < habits.length - 1 ? [{ name: 'increment', label: '한 칸 아래로 이동' }] : []),
+                ...(index > first ? [{ name: 'decrement', label: t('한 칸 위로 이동') }] : []),
+                ...(index < habits.length - 1 ? [{ name: 'increment', label: t('한 칸 아래로 이동') }] : []),
               ]}
               onAccessibilityAction={event => {
                 if (!busy && !drag.current) void onMove(habit.id, event.nativeEvent.actionName === 'decrement' ? -1 : 1);

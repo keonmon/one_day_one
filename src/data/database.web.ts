@@ -1,3 +1,4 @@
+import { t, readLanguagePreference, type AppLanguage } from '../i18n';
 import {
   canRecordToday, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, localDateKey,
   nextArchivePeriods, type DayRecord, type Habit, type HabitColor,
@@ -110,7 +111,7 @@ function persist(data: WebStore) {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch (cause) {
-    throw new Error('브라우저에 저장하지 못했어요. 저장 공간이나 브라우저 설정을 확인해 주세요.', { cause });
+    throw new Error(t('브라우저에 저장하지 못했어요. 저장 공간이나 브라우저 설정을 확인해 주세요.'), { cause });
   }
   state = data;
 }
@@ -128,6 +129,8 @@ export async function getThemePreference() {
   return theme === 'dark' ? true : theme === 'light' ? false : undefined;
 }
 export async function setThemePreference(isDark: boolean | undefined) { setSetting('theme', isDark === undefined ? 'system' : isDark ? 'dark' : 'light'); }
+export async function getLanguagePreference() { return readLanguagePreference(store().settings.language); }
+export async function setLanguagePreference(value: AppLanguage | undefined) { setSetting('language', value ?? 'system'); }
 export async function getArchiveGuideSeen() { return store().settings.archive_guide_seen === 'true'; }
 export async function getOnboardingComplete() { return store().settings.onboarding_complete === 'true'; }
 export async function setOnboardingComplete() { setSetting('onboarding_complete', 'true'); }
@@ -192,7 +195,7 @@ export async function importChallenge(habit: TransferHabit, title: string, impor
 export async function changeTodayPractice(id: number, date: string, time: string, change: 1 | -1): Promise<PracticeChange> {
   const data = store();
   const habit = data.challenges.find(item => item.id === id);
-  if (!habit || date !== localDateKey() || !canRecordToday(habit, date)) throw new Error('진행 중인 습관의 오늘 기록만 변경할 수 있어요.');
+  if (!habit || date !== localDateKey() || !canRecordToday(habit, date)) throw new Error(t('진행 중인 습관의 오늘 기록만 변경할 수 있어요.'));
   const records = data.records[id] ?? [];
   const previous = records.find(record => record.date === date)?.count ?? 0;
   const count = updatePracticeCount(previous, change);
@@ -213,7 +216,7 @@ export async function editHabitPractice(entryId: number, draft: PracticeFields):
   const data = store();
   const current = data.entries.find(item => item.id === entryId);
   const habit = current && data.challenges.find(item => item.id === current.habitId);
-  if (!current || !habit) throw new Error('수정할 실천 기록을 찾지 못했어요.');
+  if (!current || !habit) throw new Error(t('수정할 실천 기록을 찾지 못했어요.'));
   const used = parseDateChangesUsed(data.settings[DATE_CHANGES_SETTING]);
   const dateChangesUsed = validatePracticeDateMove(current, fields, habit, localDateKey(), used);
   const records = data.records[habit.id] ?? [];
@@ -234,7 +237,7 @@ export async function editHabitPractice(entryId: number, draft: PracticeFields):
 export async function deleteHabitPractice(entryId: number): Promise<PracticeChange> {
   const data = store();
   const entry = data.entries.find(item => item.id === entryId);
-  if (!entry) throw new Error('삭제할 실천 기록을 찾지 못했어요.');
+  if (!entry) throw new Error(t('삭제할 실천 기록을 찾지 못했어요.'));
   const { habitId, date } = entry;
   const records = data.records[habitId] ?? [];
   const count = updatePracticeCount(records.find(day => day.date === date)?.count ?? 0, -1);
@@ -249,7 +252,7 @@ export async function deleteHabitPractice(entryId: number): Promise<PracticeChan
 export async function setHabitArchived(id: number, archived: boolean) {
   const data = store();
   const habit = data.challenges.find(item => item.id === id);
-  if (!habit) throw new Error('습관을 찾지 못했어요.');
+  if (!habit) throw new Error(t('습관을 찾지 못했어요.'));
   const archivePeriods = nextArchivePeriods(habit, archived, localDateKey());
   if (archivePeriods !== habit.archivePeriods) persist({
     ...data,
@@ -285,7 +288,7 @@ export async function listChallengeReminders(challengeId: number) {
 }
 export async function addChallengeReminder(challengeId: number, time: string, message: string) {
   const data = store();
-  if (!data.challenges.some(habit => habit.id === challengeId)) throw new Error('습관을 찾지 못했어요.');
+  if (!data.challenges.some(habit => habit.id === challengeId)) throw new Error(t('습관을 찾지 못했어요.'));
   const next = { id: data.nextReminderId, challengeId, time, message: message.trim(), enabled: true };
   persistReminders({ ...data, nextReminderId: data.nextReminderId + 1 }, challengeId, [...data.reminders, next]);
 }

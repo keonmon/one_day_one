@@ -1,3 +1,4 @@
+import { t, readLanguagePreference, type AppLanguage } from '../i18n';
 import * as SQLite from 'expo-sqlite';
 import {
   canRecordToday, DEFAULT_HABIT_COLOR, isHabitColor, legacyArchivePeriods, localDateKey, nextArchivePeriods,
@@ -76,7 +77,7 @@ function writeTransaction<T>(work: (connection: SQLite.SQLiteDatabase) => Promis
 
 async function migrateDatabase(db: SQLite.SQLiteDatabase) {
   const version = (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version ?? 0;
-  if (version > SCHEMA_VERSION) throw new Error('앱을 업데이트한 뒤 저장된 데이터를 다시 열어 주세요.');
+  if (version > SCHEMA_VERSION) throw new Error(t('앱을 업데이트한 뒤 저장된 데이터를 다시 열어 주세요.'));
   if (version === SCHEMA_VERSION) return;
   await runInTransaction(db, async tx => {
     if (version === 0) {
@@ -151,6 +152,10 @@ export async function getThemePreference() {
 export async function setThemePreference(isDark: boolean | undefined) {
   await (await database()).runAsync(SETTING, 'theme', isDark === undefined ? 'system' : isDark ? 'dark' : 'light');
 }
+export async function getLanguagePreference() { return readLanguagePreference(await getSetting('language')); }
+export async function setLanguagePreference(value: AppLanguage | undefined) {
+  await (await database()).runAsync(SETTING, 'language', value ?? 'system');
+}
 export async function getArchiveGuideSeen() { return await getSetting('archive_guide_seen') === 'true'; }
 export async function getOnboardingComplete() { return await getSetting('onboarding_complete') === 'true'; }
 export async function setOnboardingComplete() { await (await database()).runAsync(SETTING, 'onboarding_complete', 'true'); }
@@ -177,7 +182,7 @@ export async function setHabitSort(list: HabitList, sort: HabitSort) {
 
 function periodsFromRow(row: { startDate: string; archive: string }) {
   const periods = parseArchivePeriods(JSON.parse(row.archive), row.startDate);
-  if (!periods) throw new Error('습관의 보관 기록을 읽을 수 없어요.');
+  if (!periods) throw new Error(t('습관의 보관 기록을 읽을 수 없어요.'));
   return periods;
 }
 
@@ -264,7 +269,7 @@ async function getHabitDates(tx: SQLite.SQLiteDatabase, id: number) {
   const row = await tx.getFirstAsync<{ startDate: string; archive: string }>(
     'SELECT start_date startDate,archive_periods archive FROM challenges WHERE id=?', id,
   );
-  if (!row) throw new Error('습관을 찾지 못했어요.');
+  if (!row) throw new Error(t('습관을 찾지 못했어요.'));
   return { startDate: row.startDate, archivePeriods: periodsFromRow(row) };
 }
 
@@ -283,7 +288,7 @@ async function savePracticeCount(tx: SQLite.SQLiteDatabase, id: number, date: st
 export function changeTodayPractice(id: number, date: string, time: string, change: 1 | -1): Promise<PracticeChange> {
   return writeTransaction(async tx => {
     const habit = await getHabitDates(tx, id);
-    if (date !== localDateKey() || !canRecordToday(habit, date)) throw new Error('진행 중인 습관의 오늘 기록만 변경할 수 있어요.');
+    if (date !== localDateKey() || !canRecordToday(habit, date)) throw new Error(t('진행 중인 습관의 오늘 기록만 변경할 수 있어요.'));
     const previous = await countPractices(tx, id, date);
     const count = updatePracticeCount(previous, change);
     if (count === previous) return { habitId: id, days: [] };
@@ -310,7 +315,7 @@ export function editHabitPractice(entryId: number, draft: PracticeFields): Promi
   const fields = normalizePracticeFields(draft);
   return writeTransaction(async tx => {
     const entry = await tx.getFirstAsync<HabitPractice>(`SELECT ${PRACTICE_COLUMNS} FROM habit_practice_entries WHERE id=?`, entryId);
-    if (!entry) throw new Error('수정할 실천 기록을 찾지 못했어요.');
+    if (!entry) throw new Error(t('수정할 실천 기록을 찾지 못했어요.'));
     const habit = await getHabitDates(tx, entry.habitId);
     const setting = await tx.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', DATE_CHANGES_SETTING);
     const used = parseDateChangesUsed(setting?.value);
@@ -332,7 +337,7 @@ export function editHabitPractice(entryId: number, draft: PracticeFields): Promi
 export function deleteHabitPractice(entryId: number): Promise<PracticeChange> {
   return writeTransaction(async tx => {
     const entry = await tx.getFirstAsync<HabitPractice>(`SELECT ${PRACTICE_COLUMNS} FROM habit_practice_entries WHERE id=?`, entryId);
-    if (!entry) throw new Error('삭제할 실천 기록을 찾지 못했어요.');
+    if (!entry) throw new Error(t('삭제할 실천 기록을 찾지 못했어요.'));
     const { habitId, date } = entry;
     const count = updatePracticeCount(await countPractices(tx, habitId, date), -1);
     await tx.runAsync('DELETE FROM habit_practice_entries WHERE id=?', entryId);

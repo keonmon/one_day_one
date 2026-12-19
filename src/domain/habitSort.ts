@@ -1,3 +1,4 @@
+import { t, formatDate } from '../i18n';
 import type { DayRecord, Habit } from './challenge';
 
 export const HABIT_SORT_OPTIONS = {
@@ -39,12 +40,12 @@ function recentPracticeDate({ habit, days }: SortRow, today: string) {
 
 export function habitSortDetail(row: SortRow, sort: HabitSort, position: number, today: string) {
   switch (sort) {
-    case 'manual': return `목록 ${position}번째`;
-    case 'started-asc': case 'started': return `시작일 · ${row.habit.startDate}`;
-    case 'rate-asc': case 'rate': return row.stats.rate === null ? '실천율 · 집계 전' : `실천율 · ${row.stats.rate}%`;
-    case 'practiced': return `최근 실천 · ${recentPracticeDate(row, today) || '기록 없음'}`;
-    case 'times': return `실천 횟수 · ${row.stats.times}회`;
-    case 'archived': return `보관일 · ${row.habit.archivePeriods.at(-1)?.startDate ?? '기록 없음'}`;
+    case 'manual': return t('목록 {0}번째', position);
+    case 'started-asc': case 'started': return t('시작일 · {0}', formatDate(row.habit.startDate));
+    case 'rate-asc': case 'rate': return row.stats.rate === null ? t('실천율 · 집계 전') : t('실천율 · {0}%', row.stats.rate);
+    case 'practiced': return t('최근 실천 · {0}', formatDate(recentPracticeDate(row, today)) || t('기록 없음'));
+    case 'times': return t('실천 횟수 · {0}회', row.stats.times);
+    case 'archived': return t('보관일 · {0}', formatDate(row.habit.archivePeriods.at(-1)?.startDate) || t('기록 없음'));
   }
 }
 

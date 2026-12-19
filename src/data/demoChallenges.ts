@@ -1,4 +1,5 @@
 import { addDays, type HabitColor } from '../domain/challenge';
+import { t } from '../i18n';
 import type { TransferHabit } from '../domain/challengeTransfer';
 
 export function demoHabits(today: string): (TransferHabit & { key: string })[] {
@@ -10,7 +11,7 @@ export function demoHabits(today: string): (TransferHabit & { key: string })[] {
   return samples.map(([key, title, category, color, length], index) => {
     const startDate = addDays(today, -length);
     return {
-      key: `demo_habit_${key}`, title, category, color: color satisfies HabitColor, startDate, reminders: [],
+      key: `demo_habit_${key}`, title: t(title), category, color: color satisfies HabitColor, startDate, reminders: [],
       archivePeriods: index === 2 ? [{ startDate: addDays(today, -8) }] : index === 1
         ? [{ startDate: addDays(today, -20), endDate: addDays(today, -14) }] : [],
       records: Array.from({ length }, (_, day) => ({ date: addDays(startDate, day), count: day % 6 + 1 }))

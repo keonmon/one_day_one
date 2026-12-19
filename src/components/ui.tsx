@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useEffect, useRef } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from './Icon';
@@ -80,24 +81,27 @@ export function Button({ c, label, onPress, tone = 'quiet', compact = false, dis
   );
 }
 
-export function SelectionGroup<T>({ c, accessibilityLabel, options, value, onChange, variant = 'segmented' }: {
+export function SelectionGroup<T>({ c, accessibilityLabel, options, value, onChange, variant = 'segmented', disabled }: {
   c: Palette; accessibilityLabel: string;
   options: readonly { value: T; label: string; accessibilityLabel?: string }[];
-  value: T; onChange: (value: T) => void; variant?: 'segmented' | 'pills';
+  value: T; onChange: (value: T) => void; variant?: 'segmented' | 'pills' | 'list'; disabled?: boolean;
 }) {
   const segmented = variant === 'segmented';
+  const listed = variant === 'list';
   return <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel}
-    style={[styles.selectionGroup, segmented ? [styles.segmentedGroup, { backgroundColor: c.soft }] : styles.pillGroup]}>
+    style={[styles.selectionGroup, segmented ? [styles.segmentedGroup, { backgroundColor: c.soft }] : styles.pillGroup, listed && styles.listSelectionGroup]}>
     {options.map(option => {
       const selected = value === option.value;
       const color = selected ? (segmented ? c.onAccent : c.accent) : c.muted;
       const backgroundColor = segmented ? (selected ? c.accent : 'transparent') : (selected ? c.accentSoft : c.surface);
       const borderColor = segmented ? 'transparent' : (selected ? c.accent : c.line);
       return <ActionPressable key={option.label} accessibilityRole="radio" accessibilityLabel={option.accessibilityLabel ?? option.label}
-        accessibilityState={{ checked: selected }} aria-checked={selected}
-        onPress={() => { if (!selected) onChange(option.value); }}
-        style={[styles.selectionButton, segmented ? styles.segmentedSelection : styles.pillSelection, { backgroundColor, borderColor }]}>
-        <Text style={[styles.buttonText, { color }]}>{option.label}</Text>
+        accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
+        onPress={() => { if (!selected || listed) onChange(option.value); }}
+        style={[styles.selectionButton, segmented ? styles.segmentedSelection : styles.pillSelection, listed && styles.listSelection,
+          { backgroundColor, borderColor }]}>
+        <Text style={[styles.buttonText, listed && styles.listSelectionLabel, { color }]}>{option.label}</Text>
+        {listed && selected && <Icon name="check" color={color} size={16} />}
       </ActionPressable>;
     })}
   </View>;
@@ -121,7 +125,7 @@ export function ThemeToggle({ c, isDark, reduceMotion, onPress }: {
 
   return (
     <ActionPressable accessibilityRole="switch" accessibilityState={{ checked: isDark }} aria-checked={isDark}
-      accessibilityLabel="다크 모드" onPress={onPress} style={styles.themeButton}>
+      accessibilityLabel={t('다크 모드')} onPress={onPress} style={styles.themeButton}>
       <View style={[styles.themeTrack, { backgroundColor: c.soft, borderColor: c.line }]}>
         <View style={styles.themeHints} accessible={false}>
           <ThemeGlyph kind="sun" color={c.muted} backdrop={c.soft} />
@@ -166,10 +170,13 @@ export const styles = StyleSheet.create({
   selectionGroup: { flexDirection: 'row', alignItems: 'stretch' },
   segmentedGroup: { gap: 2, borderRadius: 12 },
   pillGroup: { gap: 5 },
+  listSelectionGroup: { flexDirection: 'column', gap: 6 },
   selectionButton: { flex: 1, minWidth: 0, minHeight: CONTROL_HEIGHT.selection,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, paddingVertical: 6, borderWidth: 1 },
   segmentedSelection: { borderRadius: 12 },
   pillSelection: { borderRadius: 999 },
+  listSelection: { flex: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 12 },
+  listSelectionLabel: { flex: 1, textAlign: 'left' },
   title: { fontSize: 26, lineHeight: 34, fontWeight: '800', letterSpacing: -0.6 },
   section: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
   bodyText: { fontSize: 15, lineHeight: 23 },

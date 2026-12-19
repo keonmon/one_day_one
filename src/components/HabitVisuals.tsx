@@ -1,3 +1,4 @@
+import { t, formatShortMonth, formatWeekday } from '../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
@@ -51,10 +52,10 @@ export function dayTextColor(background: string) {
 
 
 export function HabitArchiveBadge({ c, iconOnly = false }: { c: Palette; iconOnly?: boolean }) {
-  return <View accessible={iconOnly} accessibilityLabel={iconOnly ? '보관 중' : undefined}
+  return <View accessible={iconOnly} accessibilityLabel={iconOnly ? t('보관 중') : undefined}
     style={[styles.row, s.archiveBadge, { backgroundColor: c.accentSoft }]}>
     <Icon name="archive" color={c.accent} size={14} />
-    {!iconOnly && <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>보관 중</Text>}
+    {!iconOnly && <Text style={[styles.caption, { color: c.accent, fontWeight: '700' }]}>{t('보관 중')}</Text>}
   </View>;
 }
 
@@ -68,11 +69,11 @@ export function ColorPicker({ c, isDark, value, onChange, disabled }: {
   const tileWidth = width > 0 ? Math.floor((width - (columns - 1) * 8) / columns) : minimumWidth;
 
   return <View style={[styles.wrap, s.colorGrid]} onLayout={event => setWidth(event.nativeEvent.layout.width)}
-    accessibilityRole="radiogroup" accessibilityLabel="습관 색상">
+    accessibilityRole="radiogroup" accessibilityLabel={t('습관 색상')}>
     {HABIT_COLORS.map(color => {
       const selected = color.id === value;
       const accent = isDark ? color.dark : color.light;
-      return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={color.label}
+      return <ActionPressable key={color.id} accessibilityRole="radio" accessibilityLabel={t(color.label)}
         accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled}
         onPress={() => onChange(color.id)} style={[s.colorChoice, { width: tileWidth, borderColor: selected ? c.accent : c.line,
           backgroundColor: selected ? c.accentSoft : c.surface }]}>
@@ -84,7 +85,7 @@ export function ColorPicker({ c, isDark, value, onChange, disabled }: {
         {selected && <View style={[s.sampleCheck, { backgroundColor: c.accent }]}>
           <Icon name="check" color={c.onAccent} size={9} />
         </View>}
-        <Text style={[styles.caption, s.colorLabel, { color: c.ink }]}>{color.label}</Text>
+        <Text style={[styles.caption, s.colorLabel, { color: c.ink }]}>{t(color.label)}</Text>
       </ActionPressable>;
     })}
   </View>;
@@ -144,15 +145,15 @@ export const HabitHistoryGraph = React.memo(function HabitHistoryGraph({ c, isDa
 
   return <View style={s.graph}>
     <View style={{ width: dayLabelWidth }}>
-      <Text testID="habit-graph-year" accessibilityLabel={`${visibleYear}년 기록`} style={[s.yearLabel, { color: c.ink, height: headerHeight }]}>{visibleYear}</Text>
+      <Text testID="habit-graph-year" accessibilityLabel={t('{0}년 기록', visibleYear)} style={[s.yearLabel, { color: c.ink, height: headerHeight }]}>{visibleYear}</Text>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={weekStyle}>
-        {WEEKDAYS.map(day => <Text key={day} style={[s.axis, { height: cellSize, color: c.muted }]}>{day}</Text>)}
+        {WEEKDAYS.map((day, index) => <Text key={day} style={[s.axis, { height: cellSize, color: c.muted }]}>{formatWeekday(index)}</Text>)}
       </View>
     </View>
     <View style={s.graphScroll} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       <View style={{ height: headerHeight }}>
         {monthLabels.map(({ month, left }) => <Text key={month} testID="habit-graph-month"
-          style={[s.monthLabel, { left, width: monthLabelWidth, color: c.muted }]}>{Number(month.slice(5, 7))}월</Text>)}
+          style={[s.monthLabel, { left, width: monthLabelWidth, color: c.muted }]}>{formatShortMonth(Number(month.slice(5, 7)))}</Text>)}
       </View>
       <FlatList key={columnWidth} testID="habit-history-scroll" horizontal inverted nestedScrollEnabled showsHorizontalScrollIndicator
         data={pages} keyExtractor={String} initialNumToRender={INITIAL_PAGES} windowSize={5} removeClippedSubviews={false}

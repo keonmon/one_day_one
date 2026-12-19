@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import {
   dayNumber, DEFAULT_HABIT_COLOR, isDateKey, isHabitColor, isRecordCount, legacyArchivePeriods, type ArchivePeriod, type DayRecord, type Habit,
 } from './challenge';
@@ -22,10 +23,10 @@ export const validTransferTitle = (title: string) => Boolean(title.trim()) && ti
 export class HabitTitleError extends Error {}
 
 export function habitTitleIssue(title: string, existingTitles: readonly string[] = []) {
-  if (!title.trim()) return '습관 이름을 입력해 주세요.';
-  if (!validTransferTitle(title)) return '습관 이름은 60자까지 입력할 수 있어요.';
+  if (!title.trim()) return t('습관 이름을 입력해 주세요.');
+  if (!validTransferTitle(title)) return t('습관 이름은 60자까지 입력할 수 있어요.');
   if (existingTitles.some(value => transferTitleKey(value) === transferTitleKey(title))) {
-    return '이미 사용 중인 습관 이름이에요.';
+    return t('이미 사용 중인 습관 이름이에요.');
   }
   return '';
 }
@@ -99,16 +100,16 @@ export function readTransfer(text: string): TransferHabit[] {
   assertTransferSize(text);
   let file: unknown;
   try { file = JSON.parse(text.replace(/^\uFEFF/, '')); }
-  catch { throw new Error('파일을 읽을 수 없어요. ONE DAY ONE에서 내보낸 JSON 파일을 골라 주세요.'); }
+  catch { throw new Error(t('파일을 읽을 수 없어요. ONE DAY ONE에서 내보낸 JSON 파일을 골라 주세요.')); }
   if (!isObject(file) || file.format !== FORMAT || (file.version !== 1 && file.version !== 2 && file.version !== VERSION)) {
-    throw new Error('지원하는 ONE DAY ONE 습관 파일인지 확인해 주세요.');
+    throw new Error(t('지원하는 ONE DAY ONE 습관 파일인지 확인해 주세요.'));
   }
   const legacy = file.version === 1;
   const entries = legacy ? file.challenges : file.habits;
-  if (!Array.isArray(entries) || entries.length === 0) throw new Error('파일에 가져올 습관이 없어요.');
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error(t('파일에 가져올 습관이 없어요.'));
   return entries.map((value, index) => {
     const habit = parseHabit(value, legacy);
-    if (!habit) throw new Error(`파일의 ${index + 1}번째 습관에 잘못된 정보가 있어요.`);
+    if (!habit) throw new Error(t('파일의 {0}번째 습관에 잘못된 정보가 있어요.', index + 1));
     return habit;
   });
 }
@@ -123,6 +124,6 @@ function assertTransferSize(text: string) {
   for (const char of text) {
     const point = char.codePointAt(0) ?? 0;
     bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
-    if (bytes > MAX_TRANSFER_BYTES) throw new Error('파일이 너무 커요. 최대 8MB까지 옮길 수 있어요.');
+    if (bytes > MAX_TRANSFER_BYTES) throw new Error(t('파일이 너무 커요. 최대 8MB까지 옮길 수 있어요.'));
   }
 }
